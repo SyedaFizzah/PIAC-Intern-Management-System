@@ -1,0 +1,96 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html {
+  background: #f3f5f2;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  font-family: Inter, "Segoe UI", Arial, sans-serif;
+  background: #f3f5f2;
+  color: #12261c;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.dashboard-shell {
+  background:
+    radial-gradient(90% 90% at -8% 12%, rgba(10, 92, 54, 0.18) 0%, rgba(10, 92, 54, 0.07) 42%, transparent 70%),
+    radial-gradient(76% 96% at 108% 7%, rgba(201, 168, 87, 0.34) 0%, rgba(201, 168, 87, 0.13) 44%, transparent 72%),
+    linear-gradient(112deg, #dce8e1 0%, #eaf0e9 37%, #f2f1e7 61%, #f4e5b4 100%);
+  background-attachment: fixed;
+}
+
+.dashboard-shell > header {
+  border-bottom-color: rgba(255, 255, 255, 0.7);
+  background: rgba(255, 255, 255, 0.64);
+  box-shadow:
+    0 1px 0 rgba(18, 38, 28, 0.05),
+    0 18px 48px -44px rgba(18, 38, 28, 0.5);
+  -webkit-backdrop-filter: blur(18px) saturate(125%);
+  backdrop-filter: blur(18px) saturate(125%);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+.scrollbar-thin::-webkit-scrollbar {
+  height: 6px;
+  width: 6px;
+}
+
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background-color: rgba(10, 92, 54, 0.24);
+}
+
+.scrollbar-thin::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.login-aviation {
+  isolation: isolate;
+  background:
+    linear-gradient(120deg, rgba(3, 20, 13, 0.34), rgba(3, 20, 13, 0.02)),
+    radial-gradient(circle at 78% 18%, rgba(200, 168, 91, 0.19), transparent 28%),
+    linear-gradient(145deg, #0a5c36 0%, #073f28 52%, #041f15 100%);
+}
+
+.login-aviation::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: 0.42;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 56px 56px;
+  -webkit-mask-image: linear-gradient(to bottom right, black, transparent 68%);
+  mask-image: linear-gradient(to bottom right, black, transparent 68%);
+  pointer-events: none;
+}
+
+.login-aviation::after {
+  content: "";
+  position: absolute;
+  left: 9%;
+  right: 9%;
+  bottom: 10%;
+  z-index: -1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+  box-shadow:
+    0 -52px 0 rgba(255, 255, 255, 0.035),
+    0 -104px 0 rgba(255, 255, 255, 0.025);
+  transform: perspective(260px) rotateX(64deg);
+  transform-origin: center bottom;
+  pointer-events: none;
+}

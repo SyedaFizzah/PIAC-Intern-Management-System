@@ -1,0 +1,1 @@
+from app.crud import admin, department, intern, manager, mentor, supervisor
