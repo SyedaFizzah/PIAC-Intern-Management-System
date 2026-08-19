@@ -1,4 +1,5 @@
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import fitz  # PyMuPDF
 from docx2pdf import convert as docx2pdf_convert
@@ -194,20 +195,39 @@ def generate_id_card(intern: object, out_dir: Path | None = None, template_path:
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    docx_path = render_card_docx(intern_dict, out_dir, template_path=template_path)
-    card_pdf = convert_docx_to_pdf(docx_path, out_dir)
-    pngs = pdf_pages_to_png(card_pdf, out_dir)
+    unique_id = str(intern_dict.get("intern_unique_id") or "").strip()
+    if not unique_id:
+        raise ValueError("intern_unique_id is required to generate an ID card")
 
-    if len(pngs) < 2:
-        raise RuntimeError(f"Expected 2 pages in {card_pdf.name}, got {len(pngs)}")
+    final_pdf = out_dir / f"{unique_id}_id_card.pdf"
 
-    front_png, back_png = pngs[0], pngs[1]
-    final_pdf = out_dir / f"{intern_dict.get('intern_unique_id','unknown')}_id_card.pdf"
-    build_final_sheet(front_png, back_png, final_pdf)
+    # Keep intermediate DOCX, PDF, and PNG files in a separate temporary
+    # directory. Previously, the converted card PDF and final PDF used the
+    # same path, so cleanup deleted the completed file before it was streamed.
+    with TemporaryDirectory(
+        prefix=f"{unique_id}_id_card_work_",
+        dir=str(out_dir),
+        ignore_cleanup_errors=True,
+    ) as work_dir_name:
+        work_dir = Path(work_dir_name)
+        docx_path = render_card_docx(intern_dict, work_dir, template_path=template_path)
+        card_pdf = convert_docx_to_pdf(docx_path, work_dir)
+        pngs = pdf_pages_to_png(card_pdf, work_dir)
 
-    docx_path.unlink(missing_ok=True)
-    card_pdf.unlink(missing_ok=True)
-    for png_path in pngs:
-        png_path.unlink(missing_ok=True)
+        if len(pngs) < 2:
+            raise RuntimeError(f"Expected 2 pages in {card_pdf.name}, got {len(pngs)}")
+
+        staged_pdf = work_dir / final_pdf.name
+        build_final_sheet(pngs[0], pngs[1], staged_pdf)
+
+        if not staged_pdf.is_file() or staged_pdf.stat().st_size == 0:
+            raise RuntimeError(f"ID card generation did not produce {staged_pdf}")
+
+        # Move the complete PDF into place only after every generation step
+        # succeeds. Path.replace safely overwrites an older generated copy.
+        staged_pdf.replace(final_pdf)
+
+    if not final_pdf.is_file() or final_pdf.stat().st_size == 0:
+        raise RuntimeError(f"ID card PDF was not created: {final_pdf}")
 
     return final_pdf
