@@ -2,7 +2,7 @@
 
 A full-stack intern administration system for managing PIAC internship records, department assignments, staff responsibilities, uploaded documents, ID cards, official letters, certificates, and intern validity information.
 
-The project combines a React/Vite administration frontend with a FastAPI/SQLAlchemy backend. Its interface follows a modern PIAC-inspired visual language using green, gold, cream, white, aviation motifs, clean tables, and restrained dashboard components.
+The project combines a React/Vite administration frontend with a FastAPI/MS SQL backend. Its interface follows a modern PIAC-inspired visual language using green, gold, cream, white, aviation motifs, clean tables, and restrained dashboard components.
 
 > **Project status:** active development. The main intern, department staff, authentication, upload, and document-generation foundations are present. Review the [Known integration gaps and technical debt](#known-integration-gaps-and-technical-debt) section before treating the system as production-ready or publishing a live deployment.
 
