@@ -49,8 +49,8 @@ export default function Topbar({ onLogout }) {
 
   return (
     <header className="sticky top-0 z-40 w-full bg-[#0d5634] shadow-[0_10px_30px_-24px_rgba(0,0,0,0.55)]">
-      <div className="flex h-16 w-full items-center bg-[#0d5634] px-5 sm:px-7 lg:px-9">
-        <Link to="/" className="flex shrink-0 items-center gap-3 pr-5 sm:pr-8">
+      <div className="flex h-16 w-full items-center bg-[#0d5634] px-4 sm:px-6 lg:px-8">
+        <div className="flex shrink-0 items-center gap-3 pr-5 sm:pr-8">
           <img
             src="/assets/branding/pia-logo.png"
             alt="PIA logo"
@@ -65,7 +65,7 @@ export default function Topbar({ onLogout }) {
               Intern Management System
             </span>
           </span>
-        </Link>
+        </div>
 
         <nav className="flex min-w-0 flex-1 items-center gap-1">
           {NAV_ITEMS.map(({ to, label }) => {

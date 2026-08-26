@@ -5,7 +5,7 @@ import Dashboard from "./pages/Dashboard.jsx";
 import AddIntern from "./pages/AddIntern.jsx";
 import InternDetails from "./pages/InternDetails.jsx";
 import VerifyIntern from "./pages/VerifyIntern.jsx";
-import DepartmentStaff from "./pages/DepartmentStaff.jsx";
+import DepartmentStaff from "./pages/Departments.jsx";
 import SecurityLetter from "./pages/SecurityLetter.jsx";
 import IdCard from "./pages/IdCard.jsx";
 import OfferLetter from "./pages/OfferLetter.jsx";
