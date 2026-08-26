@@ -5,6 +5,7 @@ import fitz  # PyMuPDF
 from docx2pdf import convert as docx2pdf_convert
 from docxtpl import DocxTemplate, InlineImage
 from docx.shared import Mm
+from PIL import Image, ImageOps
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import inch
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
@@ -27,6 +28,14 @@ TERMS_BODY = (
 CARD_W = 2.125 * inch
 CARD_H = 3.303 * inch
 GAP = 2.0 * inch
+
+# Photo frame used by the DOCX template.
+PHOTO_W_MM = 22
+PHOTO_H_MM = 28
+
+# Pixel dimensions only control the quality of the prepared image.
+# The physical size on the card is still controlled by PHOTO_W_MM / PHOTO_H_MM.
+PHOTO_CANVAS_PX = (660, 840)
 
 
 def _resolve_qr_path(intern: dict) -> Path:
@@ -61,6 +70,49 @@ def _resolve_photo_path(intern: dict) -> Path:
     raise FileNotFoundError(f"No photo found for intern {unique} in {PHOTOS_DIR}")
 
 
+def _prepare_photo_for_card(photo_path: Path, out_dir: Path) -> Path:
+    """Fit the full photo inside the ID-card photo frame without cropping.
+
+    The previous implementation passed both width and height directly to
+    InlineImage. Depending on the source photo and the fixed-size DOCX
+    placeholder/table row, Word can clip part of the image.
+
+    This function creates a photo with the exact 22:28 frame ratio first.
+    The original image is scaled proportionally and centered on a white
+    background, so no part of the source photo is removed.
+    """
+    out_dir.mkdir(parents=True, exist_ok=True)
+    prepared_path = out_dir / f"{photo_path.stem}_id_card_fit.png"
+
+    resampling = getattr(Image, "Resampling", Image).LANCZOS
+
+    with Image.open(photo_path) as source:
+        # Respect phone/camera EXIF orientation before sizing.
+        source = ImageOps.exif_transpose(source)
+
+        if source.mode not in ("RGB", "RGBA"):
+            source = source.convert("RGBA")
+
+        fitted = ImageOps.contain(
+            source,
+            PHOTO_CANVAS_PX,
+            method=resampling,
+        )
+
+        canvas_image = Image.new("RGB", PHOTO_CANVAS_PX, "white")
+        x = (PHOTO_CANVAS_PX[0] - fitted.width) // 2
+        y = (PHOTO_CANVAS_PX[1] - fitted.height) // 2
+
+        if fitted.mode == "RGBA":
+            canvas_image.paste(fitted, (x, y), fitted)
+        else:
+            canvas_image.paste(fitted, (x, y))
+
+        canvas_image.save(prepared_path, format="PNG", optimize=True)
+
+    return prepared_path
+
+
 def render_card_docx(intern: dict, out_dir: Path, template_path: Path | None = None) -> Path:
     """Render the ID card DOCX for the given intern."""
     if template_path is None:
@@ -82,7 +134,16 @@ def render_card_docx(intern: dict, out_dir: Path, template_path: Path | None = N
             f"QR code not found: {qr_path}. Generate it with app.services.interns.qr_code.generate_qr_code or set qr_code_path."
         )
 
-    photo = InlineImage(doc, str(photo_path), width=Mm(22), height=Mm(28))
+    # Prepare the photo first so the complete source image fits inside the
+    # template's fixed photo frame instead of being clipped/cropped.
+    fitted_photo_path = _prepare_photo_for_card(photo_path, out_dir)
+
+    photo = InlineImage(
+        doc,
+        str(fitted_photo_path),
+        width=Mm(PHOTO_W_MM),
+        height=Mm(PHOTO_H_MM),
+    )
     qr = InlineImage(doc, str(qr_path), width=Mm(18), height=Mm(18))
 
     context = {
@@ -201,9 +262,8 @@ def generate_id_card(intern: object, out_dir: Path | None = None, template_path:
 
     final_pdf = out_dir / f"{unique_id}_id_card.pdf"
 
-    # Keep intermediate DOCX, PDF, and PNG files in a separate temporary
-    # directory. Previously, the converted card PDF and final PDF used the
-    # same path, so cleanup deleted the completed file before it was streamed.
+    # Keep intermediate DOCX, PDF, PNG, and fitted-photo files in a separate
+    # temporary directory so only the final generated PDF remains.
     with TemporaryDirectory(
         prefix=f"{unique_id}_id_card_work_",
         dir=str(out_dir),
