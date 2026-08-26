@@ -1,32 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import {
-  Award,
-  Bell,
-  ChevronDown,
-  FileStack,
-  FileText,
-  IdCard,
-  LayoutDashboard,
-  LogOut,
-  Plane,
-  ShieldCheck,
-  User,
-  UserPlus,
-  Users,
-} from "lucide-react";
+import { ChevronDown, LogOut, User } from "lucide-react";
 
 const NAV_ITEMS = [
-  { to: "/", label: "Dashboard", icon: LayoutDashboard },
-  { to: "/add-intern", label: "Add intern", icon: UserPlus },
-  { to: "/department-staff", label: "Department staff", icon: Users },
+  { to: "/", label: "Dashboard" },
+  { to: "/add-intern", label: "Add intern" },
+  { to: "/department-staff", label: "Departments" },
 ];
 
 const DOCUMENT_ITEMS = [
-  { to: "/security-letter", label: "Security Letter", icon: ShieldCheck },
-  { to: "/id-card", label: "ID Card", icon: IdCard },
-  { to: "/offer-letter", label: "Offer Letter", icon: FileText },
-  { to: "/certificate", label: "Certificate", icon: Award },
+  { to: "/security-letter", label: "Security Letter" },
+  { to: "/id-card", label: "ID Card" },
+  { to: "/offer-letter", label: "Offer Letter" },
+  { to: "/certificate", label: "Certificate" },
 ];
 
 export default function Topbar({ onLogout }) {
@@ -55,35 +41,37 @@ export default function Topbar({ onLogout }) {
   );
 
   const navItemClass = (active) =>
-    `relative flex h-16 items-center gap-2 px-3 text-sm font-medium transition-colors sm:px-4 ${
+    `relative flex h-16 items-center rounded-md px-3 text-sm font-medium transition-all sm:px-4 ${
       active
-        ? "text-pia-green after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:bg-pia-green"
-        : "text-slate-500 hover:text-pia-ink"
-    }`;
+        ? "text-[#d9b74f] after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:bg-[#d9b74f]"
+        : "text-white"
+    } hover:bg-[#c6a23a] hover:text-[#0d5634]`;
 
   return (
-    <header className="sticky top-0 z-40 border-b border-[#dfe4df] bg-white/95 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-[1440px] items-center px-4 sm:px-6 lg:px-8">
+    <header className="sticky top-0 z-40 w-full bg-[#0d5634] shadow-[0_10px_30px_-24px_rgba(0,0,0,0.55)]">
+      <div className="flex h-16 w-full items-center bg-[#0d5634] px-5 sm:px-7 lg:px-9">
         <Link to="/" className="flex shrink-0 items-center gap-3 pr-5 sm:pr-8">
-          <span className="flex h-9 w-9 items-center justify-center rounded-md bg-pia-green text-white">
-            <Plane size={18} strokeWidth={2.1} />
-          </span>
+          <img
+            src="/assets/branding/pia-logo.png"
+            alt="PIA logo"
+            className="h-11 w-auto object-contain"
+          />
+
           <span className="hidden leading-tight md:block">
-            <span className="block text-sm font-bold tracking-[0.16em] text-pia-green">
+            <span className="block text-[10px] font-semibold uppercase tracking-[0.2em] text-white/70">
               PIAC
             </span>
-            <span className="block text-[9px] font-medium uppercase tracking-[0.15em] text-slate-400">
-              Intern management
+            <span className="block text-[15px] font-semibold text-white">
+              Intern Management System
             </span>
           </span>
         </Link>
 
-        <nav className="flex min-w-0 flex-1 items-center">
-          {NAV_ITEMS.map(({ to, label, icon: Icon }) => {
+        <nav className="flex min-w-0 flex-1 items-center gap-1">
+          {NAV_ITEMS.map(({ to, label }) => {
             const active = location.pathname === to;
             return (
               <Link key={to} to={to} className={navItemClass(active)}>
-                <Icon size={16} />
                 <span className="hidden sm:inline">{label}</span>
               </Link>
             );
@@ -97,11 +85,10 @@ export default function Topbar({ onLogout }) {
               aria-expanded={docsOpen}
               aria-haspopup="menu"
             >
-              <FileStack size={16} />
               <span className="hidden sm:inline">Documents</span>
               <ChevronDown
                 size={14}
-                className={`hidden transition-transform sm:block ${
+                className={`ml-1 hidden transition-transform sm:block ${
                   docsOpen ? "rotate-180" : ""
                 }`}
               />
@@ -109,18 +96,17 @@ export default function Topbar({ onLogout }) {
 
             {docsOpen && (
               <div
-                className="absolute left-0 top-[58px] w-60 border border-[#dfe4df] bg-white p-1.5 shadow-[0_18px_45px_-24px_rgba(18,38,28,0.45)]"
+                className="absolute left-0 top-[58px] w-60 rounded-lg border border-[#d9cfad] bg-white p-1.5 shadow-[0_18px_45px_-24px_rgba(18,38,28,0.45)]"
                 role="menu"
               >
-                {DOCUMENT_ITEMS.map(({ to, label, icon: Icon }) => (
+                {DOCUMENT_ITEMS.map(({ to, label }) => (
                   <Link
                     key={to}
                     to={to}
                     onClick={() => setDocsOpen(false)}
-                    className="flex items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-[#f1f4f1] hover:text-pia-green"
+                    className="flex items-center rounded-md px-3 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-[#c6a23a] hover:text-[#0d5634]"
                     role="menuitem"
                   >
-                    <Icon size={16} />
                     {label}
                   </Link>
                 ))}
@@ -129,30 +115,26 @@ export default function Topbar({ onLogout }) {
           </div>
         </nav>
 
-        <div className="ml-auto flex items-center gap-1 border-l border-[#e4e8e4] pl-3 sm:pl-4">
-          <button
-            type="button"
-            className="hidden h-9 w-9 items-center justify-center rounded-md text-slate-400 transition hover:bg-[#f1f4f1] hover:text-pia-green sm:flex"
-            title="Notifications"
-          >
-            <Bell size={17} />
-          </button>
-
+        <div className="ml-auto flex items-center pl-3 sm:pl-4">
           <div className="relative" ref={accountRef}>
             <button
               type="button"
               onClick={() => setAccountOpen((value) => !value)}
-              className="flex h-9 w-9 items-center justify-center rounded-md border border-[#dfe4df] bg-white text-pia-green transition hover:border-pia-green/40 hover:bg-[#f7f9f7]"
+              className={`flex h-10 w-10 items-center justify-center rounded-md border transition ${
+                accountOpen
+                  ? "border-[#c6a23a] bg-[#c6a23a] text-[#0d5634]"
+                  : "border-white/20 bg-white/5 text-white hover:border-[#c6a23a] hover:bg-[#c6a23a] hover:text-[#0d5634]"
+              }`}
               title="Account"
               aria-expanded={accountOpen}
               aria-haspopup="menu"
             >
-              <User size={16} />
+              <User size={17} />
             </button>
 
             {accountOpen && (
               <div
-                className="absolute right-0 top-11 w-44 border border-[#dfe4df] bg-white p-1.5 shadow-[0_18px_45px_-24px_rgba(18,38,28,0.45)]"
+                className="absolute right-0 top-12 w-44 rounded-lg border border-[#d9cfad] bg-white p-1.5 shadow-[0_18px_45px_-24px_rgba(18,38,28,0.45)]"
                 role="menu"
               >
                 <button

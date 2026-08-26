@@ -34,7 +34,7 @@ export default function Dashboard() {
           <div className="mt-2 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
             <div>
               <h1 className="text-3xl font-semibold tracking-[-0.035em] text-pia-ink sm:text-4xl">
-                Intern management
+                Intern Management
               </h1>
               <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
                 Review intern records, monitor validity and manage PIAC internship operations from one focused workspace.
