@@ -11,9 +11,20 @@ def get_admin_by_username(db: Session, username: str):
     return db.query(Admin).filter(Admin.username == username).first()
 
 
-def create_admin(db: Session, username: str, hashed_password: str):
+def get_admin_by_email(db: Session, email: str):
+    normalized = email.strip().lower()
+    return db.query(Admin).filter(Admin.email == normalized).first()
+
+
+def create_admin(
+    db: Session,
+    username: str,
+    hashed_password: str,
+    email: str | None = None,
+):
     admin = Admin(
         username=username,
+        email=email.strip().lower() if email else None,
         hashed_password=hashed_password,
     )
 
@@ -21,6 +32,17 @@ def create_admin(db: Session, username: str, hashed_password: str):
     db.commit()
     db.refresh(admin)
 
+    return admin
+
+
+def update_admin_email(db: Session, admin_id: int, email: str):
+    admin = get_admin_by_id(db, admin_id)
+    if not admin:
+        return None
+
+    admin.email = email.strip().lower()
+    db.commit()
+    db.refresh(admin)
     return admin
 
 
