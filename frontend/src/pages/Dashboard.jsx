@@ -1,25 +1,61 @@
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useInterns } from "../hooks/useInterns";
-import { filterInterns } from "../utils/filters";
+import {
+  useDashboardFilterOptions,
+  useDashboardInterns,
+} from "../hooks/useInterns";
+import { EMPTY_FILTERS, hasActiveDashboardFilters } from "../utils/filters";
 import Topbar from "../components/layout/Topbar";
-import StatCards from "../components/dashboard/StatCards";
-import InternFilters, { EMPTY_FILTERS } from "../components/dashboard/InternFilters";
+import InternFilters from "../components/dashboard/InternFilters";
 import InternTable from "../components/dashboard/InternTable";
 
-export default function Dashboard() {
-  const { interns, loading } = useInterns();
-  const [filters, setFilters] = useState(EMPTY_FILTERS);
-  const navigate = useNavigate();
+const PAGE_SIZE = 25;
 
-  const filteredInterns = useMemo(
-    () => filterInterns(interns, filters),
-    [interns, filters]
-  );
+function useDebouncedValue(value, delay = 350) {
+  const [debouncedValue, setDebouncedValue] = useState(value);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedValue(value), delay);
+    return () => window.clearTimeout(timer);
+  }, [value, delay]);
+
+  return debouncedValue;
+}
+
+export default function Dashboard() {
+  const [filters, setFilters] = useState({ ...EMPTY_FILTERS });
+  const [page, setPage] = useState(1);
+  const navigate = useNavigate();
+  const debouncedSearch = useDebouncedValue(filters.search);
+  const filterOptions = useDashboardFilterOptions();
+
+  const {
+    interns,
+    total,
+    pages,
+    loading,
+    error,
+  } = useDashboardInterns({
+    ...filters,
+    search: debouncedSearch,
+    page,
+    pageSize: PAGE_SIZE,
+  });
 
   function logout() {
     localStorage.removeItem("pia_admin_token");
     navigate("/login");
+  }
+
+  function changeFilters(nextFilters) {
+    setFilters(nextFilters);
+    setPage(1);
+  }
+
+  function changePage(nextPage) {
+    if (nextPage < 1 || (pages > 0 && nextPage > pages)) return;
+    setPage(nextPage);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   return (
@@ -37,36 +73,42 @@ export default function Dashboard() {
                 Intern Management
               </h1>
               <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
-                Review intern records, monitor validity and manage PIAC internship operations from one focused workspace.
+                Search, filter and review PIAC intern records from one focused workspace.
               </p>
             </div>
             <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
-              <span className="h-2 w-2 bg-emerald-500" />
+              <span className="h-2 w-2 rounded-full bg-emerald-500" />
               Live intern records
             </div>
           </div>
         </header>
 
-        {!loading && interns.length > 0 && (
-          <div className="mt-6">
-            <StatCards interns={interns} />
-          </div>
-        )}
-
         <section className="mt-6">
-          {!loading && interns.length > 0 && (
-            <InternFilters
-              filters={filters}
-              onChange={setFilters}
-              resultCount={filteredInterns.length}
-              totalCount={interns.length}
-            />
+          <InternFilters
+            filters={filters}
+            options={filterOptions}
+            onChange={changeFilters}
+            resultCount={interns.length}
+            totalCount={total}
+            page={page}
+            pageSize={PAGE_SIZE}
+          />
+
+          {error && (
+            <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+              {error}
+            </div>
           )}
+
           <InternTable
             loading={loading}
-            totalCount={interns.length}
-            interns={filteredInterns}
+            totalCount={total}
+            interns={interns}
             searchTerm={filters.search}
+            hasFilters={hasActiveDashboardFilters(filters)}
+            page={page}
+            pages={pages}
+            onPageChange={changePage}
           />
         </section>
       </main>

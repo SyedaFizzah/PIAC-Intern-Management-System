@@ -76,6 +76,37 @@ class InternResponse(InternBase):
         from_attributes = True
 
 
+class InternDashboardItem(BaseModel):
+    """Small dashboard payload. CNIC is intentionally not returned to the browser."""
+
+    id: int
+    unique_id: str
+    name: str
+    university: str
+    department_name: str
+    department_code: str
+    start_date: date
+    valid_until: date
+    photo_path: Optional[str] = None
+
+    class Config:
+        from_attributes = True
+
+
+class InternDashboardPage(BaseModel):
+    items: list[InternDashboardItem]
+    total: int
+    page: int
+    page_size: int
+    pages: int
+
+
+class InternDashboardFilterOptions(BaseModel):
+    departments: list[str]
+    genders: list[str]
+    universities: list[str]
+
+
 class InternVerificationResponse(BaseModel):
     unique_id: str
     name: str

@@ -1,10 +1,12 @@
+from math import ceil
 from pathlib import Path
-from typing import List, Optional, Type
+from typing import List, Literal, Optional, Type
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
+from app.crud.intern import get_dashboard_filter_options, get_dashboard_interns
 from app.database import get_db
 from app.dependencies import get_current_admin
 from app.models.admin import Admin
@@ -13,10 +15,29 @@ from app.models.intern import Intern
 from app.models.manager import Manager
 from app.models.mentor import Mentor
 from app.models.supervisor import Supervisor
-from app.schemas.intern import InternCreate, InternResponse, InternUpdate
+from app.schemas.intern import (
+    InternCreate,
+    InternDashboardFilterOptions,
+    InternDashboardPage,
+    InternResponse,
+    InternUpdate,
+)
 from app.services.interns.unique_id import generate_unique_id_with_retry
 
 router = APIRouter(prefix="/interns", tags=["Interns"])
+
+
+DASHBOARD_SORTS = Literal[
+    "newest",
+    "name_asc",
+    "name_desc",
+    "id_asc",
+    "id_desc",
+    "start_newest",
+    "start_oldest",
+    "expiring_soon",
+    "end_latest",
+]
 
 
 def _validate_staff_member(
@@ -104,8 +125,51 @@ def create_intern(
     return intern
 
 
+@router.get("/dashboard/options", response_model=InternDashboardFilterOptions)
+def dashboard_filter_options(
+    db: Session = Depends(get_db),
+    current_admin: Admin = Depends(get_current_admin),
+):
+    return get_dashboard_filter_options(db)
+
+
+@router.get("/dashboard", response_model=InternDashboardPage)
+def dashboard_interns(
+    search: Optional[str] = Query(default=None, max_length=200),
+    department: Optional[str] = Query(default=None, max_length=100),
+    gender: Optional[str] = Query(default=None, max_length=20),
+    university: Optional[str] = Query(default=None, max_length=200),
+    sort: DASHBOARD_SORTS = "newest",
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=25, ge=10, le=100),
+    db: Session = Depends(get_db),
+    current_admin: Admin = Depends(get_current_admin),
+):
+    items, total = get_dashboard_interns(
+        db,
+        search=search,
+        department=department,
+        gender=gender,
+        university=university,
+        sort=sort,
+        page=page,
+        page_size=page_size,
+    )
+
+    pages = ceil(total / page_size) if total else 0
+    return {
+        "items": items,
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "pages": pages,
+    }
+
+
 @router.get("/", response_model=List[InternResponse])
 def list_interns(db: Session = Depends(get_db)):
+    # Kept unchanged for Department Staff and document pages that still use
+    # the existing full-list endpoint.
     return db.query(Intern).order_by(Intern.id.desc()).all()
 
 
