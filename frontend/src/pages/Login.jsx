@@ -84,11 +84,11 @@ export default function Login() {
           "A password reset link has been sent to the recovery email registered for this account."
       );
     } catch (err) {
-      console.error("Forgot password error:", err.response?.data || err);
-      setResetError(
-        err.response?.data?.detail ||
-          "Unable to process the reset request right now. Please try again."
-      );
+  console.error("Login error:", err.response?.data || err);
+  setError(
+    err.response?.data?.detail ||
+    `Login failed (${err.response?.status || "network error"})`
+  );
     } finally {
       setResetSubmitting(false);
     }
