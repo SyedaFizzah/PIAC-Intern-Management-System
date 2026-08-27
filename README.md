@@ -1,6 +1,6 @@
 # PIAC Intern Management System
 
-A full-stack internship administration platform developed for **Pakistan International Airlines (PIA / PIAC)** to manage intern onboarding, departmental assignments, official documents, staff signatories, verification, and internship records from one centralized system.
+A full-stack internship administration platform developed for **Pakistan International Airlines Corporation** to manage intern onboarding, departmental assignments, official documents, staff signatories, verification, and internship records from one centralized system.
 
 ---
 
