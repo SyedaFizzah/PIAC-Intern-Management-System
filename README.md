@@ -4,24 +4,6 @@ A full-stack internship administration platform developed for **Pakistan Interna
 
 ---
 
-## Authorship, Ownership & Purpose
-
-**Designed, architected, and developed by Fizzah Masroor.**
-
-This repository identifies **Fizzah Masroor as the sole creator, author, and owner of the original application source code, system architecture, workflows, database design, UI implementation, and project-specific business logic contained in this repository.**
-
-The system was created **for Pakistan International Airlines** to support the management of internship operations.
-
-**Copyright © 2026 Fizzah Masroor. All rights reserved.**
-
-No permission is granted to copy, redistribute, sublicense, sell, publish, modify, reverse engineer, or commercially reuse this project's original source code without the written permission of Fizzah Masroor.
-
-Third-party libraries remain subject to their respective licenses. The **PIA / PIAC name, logo, trademarks, brand assets, and other corporate intellectual property remain the property of their respective owner(s)** and are not claimed as original intellectual property of Fizzah Masroor.
-
-> This ownership statement documents the authorship and ownership asserted for this repository. Any separate written employment, commissioning, assignment, or intellectual-property agreement may impose additional legal terms.
-
----
-
 ## Table of Contents
 
 1. [System Overview](#system-overview)

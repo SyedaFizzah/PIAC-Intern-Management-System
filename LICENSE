@@ -1,0 +1,115 @@
+PIAC INTERN MANAGEMENT SYSTEM
+PROPRIETARY SOFTWARE LICENSE
+
+Copyright (c) 2026 Fizzah Masroor.
+All rights reserved.
+
+1. OWNERSHIP
+
+The PIAC Intern Management System, including its original source code,
+application architecture, database design, user interface implementation,
+workflow design, document-generation logic, and project-specific business
+logic contained in this repository, is identified as having been created and
+developed by Fizzah Masroor.
+
+Except where rights are otherwise governed or superseded by a separate written
+employment, commissioning, assignment, confidentiality, or intellectual
+property agreement, Fizzah Masroor reserves all rights in the original software
+and materials authored for this project.
+
+2. PURPOSE
+
+This software was developed for Pakistan International Airlines
+(PIA / PIAC) for internship administration and related internal operational
+workflows.
+
+3. RESTRICTIONS
+
+No permission is granted, except with prior written authorization from
+Fizzah Masroor or another legally authorized rights holder, to:
+
+- copy or reproduce the software, in whole or in part;
+- distribute, publish, transmit, or make the source code available to
+  unauthorized third parties;
+- modify, adapt, translate, or create derivative works for redistribution;
+- sublicense, sell, rent, lease, or commercially exploit the software;
+- remove or alter copyright, authorship, ownership, or attribution notices;
+- use the software or substantial portions of its source code in another
+  commercial or organizational system without authorization; or
+- reverse engineer compiled or distributed portions of the software except
+  where such restriction is prohibited by applicable law.
+
+Possession of, access to, or contribution access within the repository does
+not by itself grant a license to redistribute or commercially reuse the
+software.
+
+4. AUTHORIZED USE
+
+Use of this software by Pakistan International Airlines or authorized project
+participants is subject to the permissions, arrangements, policies, and
+agreements under which access was provided.
+
+This file does not grant broader public or open-source rights.
+
+5. CONFIDENTIAL AND SENSITIVE DATA
+
+This repository may support the processing of sensitive operational and
+personal information, including intern records, CNIC information, identity
+documents, photographs, CVs, university identification, and staff signatures.
+
+Such operational data, credentials, generated documents, and uploaded files
+must not be committed to a public repository or disclosed to unauthorized
+persons.
+
+6. THIRD-PARTY SOFTWARE
+
+Third-party libraries, frameworks, tools, fonts, templates, and other
+dependencies used by this project remain subject to their own respective
+licenses and copyright terms.
+
+Nothing in this license changes or overrides the rights granted by those
+third-party licenses.
+
+7. PIA / PIAC INTELLECTUAL PROPERTY
+
+Pakistan International Airlines names, abbreviations, logos, trademarks,
+service marks, branding, corporate materials, and other proprietary assets
+remain the property of their respective owner(s).
+
+No ownership claim over PIA / PIAC trademarks or corporate intellectual
+property is made by this license.
+
+8. NO WARRANTY
+
+TO THE MAXIMUM EXTENT PERMITTED BY LAW, THE SOFTWARE IS PROVIDED "AS IS"
+WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE,
+NON-INFRINGEMENT, ACCURACY, RELIABILITY, OR AVAILABILITY.
+
+9. LIMITATION OF LIABILITY
+
+TO THE MAXIMUM EXTENT PERMITTED BY LAW, THE AUTHOR OR OTHER RIGHTS HOLDERS
+SHALL NOT BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR
+PUNITIVE DAMAGES ARISING FROM THE USE OF OR INABILITY TO USE THE SOFTWARE,
+EXCEPT WHERE SUCH LIMITATION IS NOT PERMITTED BY APPLICABLE LAW.
+
+10. NO IMPLIED OPEN-SOURCE LICENSE
+
+This is proprietary software. It is not released under the MIT, Apache,
+GPL, BSD, or any other open-source license unless a separate written license
+expressly states otherwise.
+
+11. CONTACT / PERMISSION
+
+Permission to copy, distribute, sublicense, publish, commercially reuse, or
+otherwise use the software beyond authorized project use must be obtained in
+writing from the applicable rights holder.
+
+Author attribution:
+Fizzah Masroor
+
+Project:
+PIAC Intern Management System
+
+Developed for:
+Pakistan International Airlines (PIA / PIAC)
