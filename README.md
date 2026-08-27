@@ -10,7 +10,7 @@ A full-stack internship administration platform developed for **Pakistan Interna
 
 This repository identifies **Fizzah Masroor as the sole creator, author, and owner of the original application source code, system architecture, workflows, database design, UI implementation, and project-specific business logic contained in this repository.**
 
-The system was created **for Pakistan International Airlines (PIA / PIAC)** to support the management of internship operations.
+The system was created **for Pakistan International Airlines** to support the management of internship operations.
 
 **Copyright © 2026 Fizzah Masroor. All rights reserved.**
 
