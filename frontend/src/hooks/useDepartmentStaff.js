@@ -3,16 +3,14 @@ import client from "../api/client";
 
 const INITIAL_DATA = {
   departments: [],
-  managers: [],
-  supervisors: [],
-  mentors: [],
+  staff: [],
 };
 
 function getErrorMessage(error) {
   const detail = error.response?.data?.detail;
   return typeof detail === "string"
     ? detail
-    : "Some department staff records could not be loaded.";
+    : "Department staff records could not be loaded.";
 }
 
 export function useDepartmentStaff() {
@@ -26,30 +24,24 @@ export function useDepartmentStaff() {
 
     const results = await Promise.allSettled([
       client.get("/departments/"),
-      client.get("/managers/"),
-      client.get("/supervisors/"),
-      client.get("/mentors/"),
+      client.get("/department-staff/"),
     ]);
 
-    const [departmentsResult, managersResult, supervisorsResult, mentorsResult] =
-      results;
+    const [departmentsResult, staffResult] = results;
 
     setData({
       departments:
         departmentsResult.status === "fulfilled"
           ? departmentsResult.value.data
           : [],
-      managers:
-        managersResult.status === "fulfilled" ? managersResult.value.data : [],
-      supervisors:
-        supervisorsResult.status === "fulfilled"
-          ? supervisorsResult.value.data
+      staff:
+        staffResult.status === "fulfilled"
+          ? staffResult.value.data
           : [],
-      mentors: mentorsResult.status === "fulfilled" ? mentorsResult.value.data : [],
     });
 
-    const failedRequest = results.find((result) => result.status === "rejected");
-    if (failedRequest) setError(getErrorMessage(failedRequest.reason));
+    const failed = results.find((result) => result.status === "rejected");
+    if (failed) setError(getErrorMessage(failed.reason));
     setLoading(false);
   }, []);
 

@@ -4,17 +4,43 @@ from pathlib import Path
 from docxtpl import DocxTemplate
 from sqlalchemy.orm import Session
 
-from app.services.documents.base import TEMPLATE_DIR, INTERNSHIP_CERTIFICATE_DIR
+from app.models.department_staff import DepartmentStaff
+from app.services.documents.base import INTERNSHIP_CERTIFICATE_DIR, TEMPLATE_DIR
+from app.services.documents.signatory import insert_signature_in_docx
 
 
-def generate_internship_certificate(db: Session, intern_id: int, template_path: Path | None = None) -> Path:
-    """Generate an internship certificate document for the given intern."""
-    context, file_stub = _build_context(db, intern_id)
-    docx_path = _render_docx(context, file_stub, template_path)
+def generate_internship_certificate(
+    db: Session,
+    intern_id: int,
+    *,
+    signatory: DepartmentStaff,
+    include_signature: bool = False,
+    template_path: Path | None = None,
+) -> Path:
+    """Generate an internship certificate for the given intern."""
+    context, file_stub = _build_context(db, intern_id, signatory)
+    docx_path = _render_docx(
+        context,
+        file_stub,
+        include_signature=include_signature,
+        template_path=template_path,
+    )
+
+    if include_signature:
+        insert_signature_in_docx(
+            docx_path,
+            signatory_name=signatory.name,
+            signature_path=signatory.signature_path,
+        )
+
     return docx_path
 
 
-def _build_context(db: Session, intern_id: int) -> tuple[dict, str]:
+def _build_context(
+    db: Session,
+    intern_id: int,
+    signatory: DepartmentStaff,
+) -> tuple[dict, str]:
     from app.models.intern import Intern
 
     intern = db.query(Intern).filter(Intern.id == intern_id).first()
@@ -61,35 +87,59 @@ def _build_context(db: Session, intern_id: int) -> tuple[dict, str]:
         "intern_project_name": getattr(intern, "project_name", ""),
         "intern_skills": getattr(intern, "skills", ""),
         "mentor_name": intern.mentor.name if intern.mentor else "",
-        "supervisor_name": intern.supervisor.name if intern.supervisor else "",
-        "supervisor_designation": intern.supervisor.designation if intern.supervisor else "",
+        # Legacy certificate templates used supervisor_* for the closing
+        # signatory, so keep those fields while making the selected person
+        # explicit through signatory_* as well.
+        "supervisor_name": signatory.name,
+        "supervisor_designation": signatory.designation,
+        "signatory_name": signatory.name,
+        "signatory_title": signatory.designation,
+        "signatory_designation": signatory.designation,
         "manager_name": intern.manager.name if intern.manager else "",
         "today": datetime.today().strftime("%d %B %Y"),
         "intern_subject_pronoun": pronoun_values["subject"],
         "intern_object_pronoun": pronoun_values["object"],
         "intern_possessive_pronoun": pronoun_values["possessive"],
         "intern_be_verb": pronoun_values["be"],
-        # Objects for templates that use object-style access
         "intern": intern,
         "department": intern.department if intern.department else None,
         "mentor": intern.mentor if intern.mentor else None,
-        "supervisor": intern.supervisor if intern.supervisor else None,
+        "assigned_supervisor": intern.supervisor if intern.supervisor else None,
+        "supervisor": signatory,
+        "signatory": signatory,
         "manager": intern.manager if intern.manager else None,
     }
 
-    file_stub = intern.unique_id
-    return context, file_stub
+    return context, intern.unique_id
 
 
-def _render_docx(context: dict, file_stub: str, template_path: Path | None = None) -> Path:
+def _render_docx(
+    context: dict,
+    file_stub: str,
+    *,
+    include_signature: bool,
+    template_path: Path | None = None,
+) -> Path:
     if template_path is None:
-        template_path = TEMPLATE_DIR / "internship_certifcate" / "internship_certificate.docx"
+        template_path = (
+            TEMPLATE_DIR
+            / "internship_certifcate"
+            / "internship_certificate.docx"
+        )
+
+    if not template_path.exists():
+        raise FileNotFoundError(
+            f"Internship certificate template not found: {template_path}"
+        )
 
     doc = DocxTemplate(template_path)
     doc.render(context)
 
-    output_path = INTERNSHIP_CERTIFICATE_DIR / f"{file_stub}_internship_certificate.docx"
+    mode = "signed" if include_signature else "unsigned"
+    output_path = (
+        INTERNSHIP_CERTIFICATE_DIR
+        / f"{file_stub}_internship_certificate_{mode}.docx"
+    )
     output_path.parent.mkdir(parents=True, exist_ok=True)
     doc.save(output_path)
-
     return output_path

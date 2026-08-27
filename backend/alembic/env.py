@@ -16,9 +16,8 @@ from app.database import Base
 from app.models.admin import Admin
 from app.models.department import Department
 from app.models.intern import Intern
-from app.models.mentor import Mentor
-from app.models.supervisor import Supervisor
-from app.models.manager import Manager
+from app.models.department_staff import DepartmentStaff
+from app.models.document_signatory_default import DocumentSignatoryDefault
 
 config = context.config
 

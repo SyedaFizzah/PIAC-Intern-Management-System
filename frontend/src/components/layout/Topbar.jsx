@@ -17,23 +17,60 @@ const DOCUMENT_ITEMS = [
 
 export default function Topbar({ onLogout }) {
   const location = useLocation();
+
   const [accountOpen, setAccountOpen] = useState(false);
   const [docsOpen, setDocsOpen] = useState(false);
+  const [visible, setVisible] = useState(true);
+
   const accountRef = useRef(null);
   const docsRef = useRef(null);
+  const lastScrollY = useRef(0);
 
   useEffect(() => {
-    function handleClickOutside(event) {
-      if (accountRef.current && !accountRef.current.contains(event.target)) {
+    const handleClickOutside = (event) => {
+      if (
+        accountRef.current &&
+        !accountRef.current.contains(event.target)
+      ) {
         setAccountOpen(false);
       }
-      if (docsRef.current && !docsRef.current.contains(event.target)) {
+
+      if (
+        docsRef.current &&
+        !docsRef.current.contains(event.target)
+      ) {
         setDocsOpen(false);
       }
-    }
+    };
+
+    const handleScroll = () => {
+      const currentScrollY = window.scrollY;
+
+      // Always show the topbar at the very top
+      if (currentScrollY <= 10) {
+        setVisible(true);
+      }
+      // Scrolling down → hide
+      else if (currentScrollY > lastScrollY.current) {
+        setVisible(false);
+        setAccountOpen(false);
+        setDocsOpen(false);
+      }
+      // Scrolling up → show
+      else if (currentScrollY < lastScrollY.current) {
+        setVisible(true);
+      }
+
+      lastScrollY.current = currentScrollY;
+    };
 
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    window.addEventListener("scroll", handleScroll, { passive: true });
+
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      window.removeEventListener("scroll", handleScroll);
+    };
   }, []);
 
   const isDocumentRoute = DOCUMENT_ITEMS.some(
@@ -48,44 +85,67 @@ export default function Topbar({ onLogout }) {
     } hover:bg-[#c6a23a] hover:text-[#0d5634]`;
 
   return (
-    <header className="sticky top-0 z-40 w-full bg-[#0d5634] shadow-[0_10px_30px_-24px_rgba(0,0,0,0.55)]">
+    <header
+      className={`sticky top-0 z-40 w-full bg-[#0d5634] shadow-[0_10px_30px_-24px_rgba(0,0,0,0.55)] transition-all duration-300 ease-in-out ${
+        visible
+          ? "translate-y-0 opacity-100"
+          : "-translate-y-full opacity-0"
+      }`}
+    >
       <div className="flex h-16 w-full items-center bg-[#0d5634] px-4 sm:px-6 lg:px-8">
+
+        {/* Logo + System Name */}
         <div className="flex shrink-0 items-center gap-3 pr-5 sm:pr-8">
           <img
             src="/assets/branding/pia-logo.png"
             alt="PIA logo"
-            className="h-11 w-auto object-contain"
+            className="h-14 w-auto object-contain"
           />
 
           <span className="hidden leading-tight md:block">
             <span className="block text-[10px] font-semibold uppercase tracking-[0.2em] text-white/70">
               PIAC
             </span>
+
             <span className="block text-[15px] font-semibold text-white">
               Intern Management System
             </span>
           </span>
         </div>
 
+        {/* Navigation */}
         <nav className="flex min-w-0 flex-1 items-center gap-1">
           {NAV_ITEMS.map(({ to, label }) => {
             const active = location.pathname === to;
+
             return (
-              <Link key={to} to={to} className={navItemClass(active)}>
-                <span className="hidden sm:inline">{label}</span>
+              <Link
+                key={to}
+                to={to}
+                className={navItemClass(active)}
+              >
+                <span className="hidden sm:inline">
+                  {label}
+                </span>
               </Link>
             );
           })}
 
+          {/* Documents Dropdown */}
           <div className="relative" ref={docsRef}>
             <button
               type="button"
               onClick={() => setDocsOpen((value) => !value)}
-              className={navItemClass(isDocumentRoute || docsOpen)}
+              className={navItemClass(
+                isDocumentRoute || docsOpen
+              )}
               aria-expanded={docsOpen}
               aria-haspopup="menu"
             >
-              <span className="hidden sm:inline">Documents</span>
+              <span className="hidden sm:inline">
+                Documents
+              </span>
+
               <ChevronDown
                 size={14}
                 className={`ml-1 hidden transition-transform sm:block ${
@@ -115,11 +175,14 @@ export default function Topbar({ onLogout }) {
           </div>
         </nav>
 
+        {/* Account */}
         <div className="ml-auto flex items-center pl-3 sm:pl-4">
           <div className="relative" ref={accountRef}>
             <button
               type="button"
-              onClick={() => setAccountOpen((value) => !value)}
+              onClick={() =>
+                setAccountOpen((value) => !value)
+              }
               className={`flex h-10 w-10 items-center justify-center rounded-md border transition ${
                 accountOpen
                   ? "border-[#c6a23a] bg-[#c6a23a] text-[#0d5634]"

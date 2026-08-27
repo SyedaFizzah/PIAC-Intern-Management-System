@@ -58,6 +58,14 @@ export default function App() {
         }
       />
       <Route
+        path="/department-staff/:departmentId"
+        element={
+          <ProtectedRoute>
+            <DepartmentStaff />
+          </ProtectedRoute>
+        }
+      />
+      <Route
         path="/security-letter"
         element={
           <ProtectedRoute>

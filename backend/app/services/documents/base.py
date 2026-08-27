@@ -13,6 +13,7 @@ PHOTOS_DIR = Path(os.getenv("PHOTOS_DIR", UPLOAD_DIR / "photo"))
 CNIC_DIR = Path(os.getenv("CNIC_DIR", UPLOAD_DIR / "cnic"))
 UNIVERSITY_ID_CARD_DIR = Path(os.getenv("UNIVERSITY_ID_CARD_DIR", UPLOAD_DIR / "university_id_card"))
 CV_DIR = Path(os.getenv("CV_DIR", UPLOAD_DIR / "cv"))
+SIGNATURE_DIR = Path(os.getenv("SIGNATURE_DIR", UPLOAD_DIR / "signatures"))
 
 GENERATED_DIR = Path(os.getenv("GENERATED_DIR", BASE_DIR / "documents"))
 

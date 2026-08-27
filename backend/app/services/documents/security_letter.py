@@ -1,73 +1,53 @@
 import os
 import subprocess
-from datetime import date
+from datetime import date, datetime
+from pathlib import Path
+from uuid import uuid4
 
+import fitz
 from jinja2 import Environment, FileSystemLoader
-from sqlalchemy import func
 
-from app.models.supervisor import Supervisor
-from app.models.department import Department
+from app.models.department_staff import DepartmentStaff
 from app.services.documents.base import SECURITY_LETTER_DIR, TEMPLATE_DIR
+from app.services.documents.signatory import overlay_signature_on_pdf
 
 TEMPLATE_PATH = TEMPLATE_DIR / "security_letter" / "security_letter.tex.jinja"
-
-
 MAX_CANDIDATES = 15
 
 _env = Environment(
-    block_start_string=r'\BLOCK{', block_end_string='}',
-    variable_start_string=r'\VAR{', variable_end_string='}',
-    comment_start_string=r'\#{', comment_end_string='}',
-    line_statement_prefix='%%', line_comment_prefix='%#',
-    trim_blocks=True, autoescape=False,
+    block_start_string=r"\BLOCK{",
+    block_end_string="}",
+    variable_start_string=r"\VAR{",
+    variable_end_string="}",
+    comment_start_string=r"\#{",
+    comment_end_string="}",
+    line_statement_prefix="%%",
+    line_comment_prefix="%#",
+    trim_blocks=True,
+    autoescape=False,
     loader=FileSystemLoader(TEMPLATE_PATH.parent),
 )
 
 _LATEX_ESCAPES = {
-    '\\': r'\textbackslash{}',
-    '&': r'\&',
-    '%': r'\%',
-    '$': r'\$',
-    '#': r'\#',
-    '_': r'\_',
-    '{': r'\{',
-    '}': r'\}',
-    '^': r'\textasciicircum{}',
-    '~': r'\textasciitilde{}',
+    "\\": r"\textbackslash{}",
+    "&": r"\&",
+    "%": r"\%",
+    "$": r"\$",
+    "#": r"\#",
+    "_": r"\_",
+    "{": r"\{",
+    "}": r"\}",
+    "^": r"\textasciicircum{}",
+    "~": r"\textasciitilde{}",
 }
 
 
-def _escape(s):
-    if not isinstance(s, str):
-        return s
-    for k, v in _LATEX_ESCAPES.items():
-        s = s.replace(k, v)
-    return s
-
-
-def _resolve_signatory(session, department: str):
-    """
-    Find the Supervisor responsible for the given department (by Department.name,
-    case-insensitive, whitespace-trimmed). Raises if zero or more than one
-    supervisor is found, since either case means the letter can't be signed
-    unambiguously.
-    """
-    department = department.strip()
-    supervisors = (
-        session.query(Supervisor)
-        .join(Department, Supervisor.department_id == Department.id)
-        .filter(func.lower(func.trim(Department.name)) == department.lower())
-        .all()
-    )
-    if not supervisors:
-        raise ValueError(f"No supervisor found for department '{department}'.")
-    if len(supervisors) > 1:
-        names = ', '.join(s.name for s in supervisors)
-        raise ValueError(
-            f"Multiple supervisors found for department '{department}': {names}. "
-            "Department-to-supervisor mapping must be unique to auto-resolve a signatory."
-        )
-    return supervisors[0]
+def _escape(value):
+    if not isinstance(value, str):
+        return value
+    for source, replacement in _LATEX_ESCAPES.items():
+        value = value.replace(source, replacement)
+    return value
 
 
 def _cleanup_latex_artifacts(output_dir: str, file_stub: str) -> None:
@@ -77,73 +57,178 @@ def _cleanup_latex_artifacts(output_dir: str, file_stub: str) -> None:
             os.remove(path)
 
 
-def generate_security_letter(interns: list, department: str,
-                              start_date: date, end_date: date,
-                              session, output_dir: str = None,
-                              file_stub: str = None) -> str:
-    """
-    interns: list of Intern ORM objects (needs .name and .cnic) — 0 to 15 of them,
-             all belonging to the SAME department.
-    department: the intern department name (used as section_name in the letter,
-                and to look up the correct Supervisor).
-    session: SQLAlchemy session, used to resolve the correct signatory.
-    output_dir: where to write the .tex/.pdf. Defaults to SECURITY_LETTER_DIR from base.py.
-    Returns path to the generated PDF.
-    """
+def _validate_cnic_documents(interns: list) -> list[Path]:
+    paths: list[Path] = []
+    missing: list[str] = []
+
+    for intern in interns:
+        raw_path = getattr(intern, "cnic_path", None)
+        path = Path(raw_path) if raw_path else None
+        if (
+            path is None
+            or not path.is_file()
+            or path.suffix.lower() != ".pdf"
+        ):
+            missing.append(intern.unique_id or intern.name)
+            continue
+        paths.append(path)
+
+    if missing:
+        raise ValueError(
+            "A stored CNIC PDF is required for every intern included in a "
+            "security letter. Missing: " + ", ".join(missing)
+        )
+
+    return paths
+
+
+def _append_cnic_copies(
+    security_letter_path: Path,
+    interns: list,
+    cnic_paths: list[Path],
+) -> Path:
+    """Append each selected intern's CNIC PDF after the security letter."""
+    temp_path = security_letter_path.with_name(
+        f"{security_letter_path.stem}_with_cnic{security_letter_path.suffix}"
+    )
+
+    output = fitz.open()
+    try:
+        with fitz.open(str(security_letter_path)) as letter:
+            output.insert_pdf(letter)
+
+        for intern, cnic_path in zip(interns, cnic_paths):
+            try:
+                with fitz.open(str(cnic_path)) as cnic:
+                    if cnic.page_count < 1:
+                        raise ValueError(
+                            f"CNIC PDF for {intern.unique_id} has no pages."
+                        )
+                    output.insert_pdf(cnic)
+            except (fitz.FileDataError, RuntimeError, ValueError) as exc:
+                raise ValueError(
+                    f"CNIC PDF for {intern.unique_id} could not be read."
+                ) from exc
+
+        output.save(str(temp_path), garbage=4, deflate=True)
+    finally:
+        output.close()
+
+    temp_path.replace(security_letter_path)
+    return security_letter_path
+
+
+def generate_security_letter(
+    interns: list,
+    department: str,
+    start_date: date,
+    end_date: date,
+    *,
+    signatory: DepartmentStaff,
+    include_signature: bool = False,
+    output_dir: str | None = None,
+    file_stub: str | None = None,
+) -> str:
+    """Generate a security letter and append selected interns' CNIC PDFs."""
     department = department.strip()
     output_dir = output_dir or str(SECURITY_LETTER_DIR)
 
+    if not interns:
+        raise ValueError("Select at least one intern for the security letter.")
+
     if len(interns) > MAX_CANDIDATES:
-        raise ValueError(f"Too many candidates: got {len(interns)}, max is {MAX_CANDIDATES}.")
+        raise ValueError(
+            f"Too many candidates: got {len(interns)}, max is {MAX_CANDIDATES}."
+        )
 
     dept_key = department.lower()
-    mismatched = [i for i in interns if i.department.name.strip().lower() != dept_key]
+    mismatched = [
+        intern
+        for intern in interns
+        if not intern.department
+        or intern.department.name.strip().lower() != dept_key
+    ]
     if mismatched:
-        names = ', '.join(i.name for i in mismatched)
+        names = ", ".join(intern.name for intern in mismatched)
         raise ValueError(
-            f"These interns don't belong to department '{department}': {names}. "
-            "Group interns by department before generating a letter."
+            f"These interns do not belong to department '{department}': {names}."
         )
 
-    missing_cnic = [i.name for i in interns if not i.cnic]
-    if missing_cnic:
+    missing_cnic_numbers = [intern.name for intern in interns if not intern.cnic]
+    if missing_cnic_numbers:
         raise ValueError(
-            f"These interns are missing a CNIC, required for the security letter: "
-            f"{', '.join(missing_cnic)}"
+            "These interns are missing a CNIC number: "
+            + ", ".join(missing_cnic_numbers)
         )
 
-    supervisor = _resolve_signatory(session, department)
+    # Validate all copies before generating the letter so we never produce a
+    # security-letter PDF that is missing an intern's required CNIC attachment.
+    cnic_paths = _validate_cnic_documents(interns)
 
     os.makedirs(output_dir, exist_ok=True)
     template = _env.get_template(TEMPLATE_PATH.name)
 
-    file_stub = file_stub or f"{department.replace(' ', '_')}_security_letter_{date.today().isoformat()}"
+    mode = "signed" if include_signature else "unsigned"
+    file_stub = file_stub or (
+        f"{department.replace(' ', '_')}_security_letter_"
+        f"{datetime.now().strftime('%Y%m%d_%H%M%S')}_"
+        f"{uuid4().hex[:6]}_{mode}"
+    )
 
     ctx = {
-        'issue_date': date.today().strftime('%d-%B-%Y'),
-        'subject_line': _escape('Permission for Entry of Internship Students'),
-        'section_name': _escape(department),
-        'supervisor_title': _escape(supervisor.designation),
-        'start_date': start_date.strftime('%B %d, %Y'),
-        'end_date': end_date.strftime('%B %d, %Y'),
-        'signatory_name': _escape(supervisor.name),
-        'signatory_title': _escape(supervisor.designation),
-        'candidates': [{'name': _escape(i.name), 'cnic': _escape(i.cnic)} for i in interns],
+        "issue_date": date.today().strftime("%d-%B-%Y"),
+        "subject_line": _escape("Permission for Entry of Internship Students"),
+        "section_name": _escape(department),
+        # Keep legacy field names used by the current template.
+        "supervisor_title": _escape(signatory.designation),
+        "start_date": start_date.strftime("%B %d, %Y"),
+        "end_date": end_date.strftime("%B %d, %Y"),
+        "signatory_name": _escape(signatory.name),
+        "signatory_title": _escape(signatory.designation),
+        "candidates": [
+            {"name": _escape(intern.name), "cnic": _escape(intern.cnic)}
+            for intern in interns
+        ],
     }
 
     tex_source = template.render(**ctx)
     tex_path = os.path.join(output_dir, f"{file_stub}.tex")
-    with open(tex_path, 'w', encoding='utf-8') as f:
-        f.write(tex_source)
+    with open(tex_path, "w", encoding="utf-8") as handle:
+        handle.write(tex_source)
 
     result = subprocess.run(
-        ['xelatex', '-interaction=nonstopmode', '-halt-on-error', os.path.basename(tex_path)],
-        cwd=output_dir, capture_output=True, text=True
+        [
+            "xelatex",
+            "-interaction=nonstopmode",
+            "-halt-on-error",
+            os.path.basename(tex_path),
+        ],
+        cwd=output_dir,
+        capture_output=True,
+        text=True,
     )
     if result.returncode != 0:
-        combined_output = (result.stdout or '') + (result.stderr or '')
-        raise RuntimeError(f"xelatex failed for {file_stub}:\n{combined_output[-2000:]}")
+        combined_output = (result.stdout or "") + (result.stderr or "")
+        raise RuntimeError(
+            f"xelatex failed for {file_stub}:\n{combined_output[-2000:]}"
+        )
 
     _cleanup_latex_artifacts(output_dir, file_stub)
+    pdf_path = Path(output_dir) / f"{file_stub}.pdf"
 
-    return os.path.join(output_dir, f"{file_stub}.pdf")
+    try:
+        if include_signature:
+            overlay_signature_on_pdf(
+                pdf_path,
+                signatory_name=signatory.name,
+                signature_path=signatory.signature_path,
+            )
+
+        _append_cnic_copies(pdf_path, interns, cnic_paths)
+    except Exception:
+        pdf_path.unlink(missing_ok=True)
+        raise
+    finally:
+        Path(tex_path).unlink(missing_ok=True)
+
+    return str(pdf_path)

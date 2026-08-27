@@ -73,7 +73,7 @@ export default function Dashboard() {
                 Intern Management
               </h1>
               <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
-                Search, filter and review PIAC intern records from one focused workspace.
+                Manage and track the interns in the system.
               </p>
             </div>
             <div className="flex items-center gap-2 text-xs font-medium text-slate-500">

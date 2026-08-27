@@ -6,35 +6,29 @@ const INPUT_CLASS =
 
 function errorMessage(error) {
   const detail = error.response?.data?.detail;
-  return typeof detail === "string" ? detail : "The staff record could not be saved.";
+  return typeof detail === "string"
+    ? detail
+    : "The staff record could not be saved.";
 }
 
 export default function StaffForm({
-  roleLabel,
   item,
-  departments,
-  defaultDepartmentId,
+  department,
   onSave,
   onClose,
 }) {
   const [name, setName] = useState("");
   const [designation, setDesignation] = useState("");
-  const [departmentId, setDepartmentId] = useState("");
+  const [isDefaultSupervisor, setIsDefaultSupervisor] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
     setName(item?.name || "");
     setDesignation(item?.designation || "");
-    setDepartmentId(
-      item?.department_id != null
-        ? String(item.department_id)
-        : defaultDepartmentId != null
-          ? String(defaultDepartmentId)
-          : ""
-    );
+    setIsDefaultSupervisor(Boolean(item?.is_default_supervisor));
     setError("");
-  }, [item, defaultDepartmentId]);
+  }, [item]);
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -42,8 +36,13 @@ export default function StaffForm({
 
     const normalizedName = name.trim();
     const normalizedDesignation = designation.trim();
-    if (!normalizedName || !normalizedDesignation || !departmentId) {
-      setError("Name, designation and department are required.");
+
+    if (!normalizedName) {
+      setError("Staff member name is required.");
+      return;
+    }
+    if (!normalizedDesignation) {
+      setError("Designation is required.");
       return;
     }
 
@@ -52,7 +51,9 @@ export default function StaffForm({
       await onSave({
         name: normalizedName,
         designation: normalizedDesignation,
-        department_id: Number(departmentId),
+        department_id: department.id,
+        is_default_supervisor: isDefaultSupervisor,
+        active: item?.active !== false,
       });
       onClose();
     } catch (saveError) {
@@ -64,7 +65,7 @@ export default function StaffForm({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-slate-950/30 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex justify-end bg-slate-950/35 backdrop-blur-[2px]"
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !saving) onClose();
@@ -79,15 +80,16 @@ export default function StaffForm({
         <div className="flex items-start justify-between border-b border-[#e5e9e5] px-6 py-5">
           <div>
             <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-pia-gold">
-              Department staff
+              {department.name}
             </p>
             <h2
               id="staff-form-title"
               className="mt-1.5 text-xl font-semibold tracking-[-0.025em] text-pia-ink"
             >
-              {item ? `Edit ${roleLabel.toLowerCase()}` : `Add ${roleLabel.toLowerCase()}`}
+              {item ? "Edit staff member" : "Add staff member"}
             </h2>
           </div>
+
           <button
             type="button"
             onClick={onClose}
@@ -99,7 +101,11 @@ export default function StaffForm({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="flex flex-1 flex-col overflow-y-auto">
+        <form
+          onSubmit={handleSubmit}
+          noValidate
+          className="flex flex-1 flex-col overflow-y-auto"
+        >
           <div className="space-y-5 px-6 py-6">
             {error && (
               <div className="border border-red-200 bg-red-50 px-3.5 py-3 text-sm text-red-600">
@@ -109,48 +115,55 @@ export default function StaffForm({
 
             <div>
               <label className="mb-2 block text-xs font-semibold text-slate-600">
-                Full name
+                Full name <span className="text-red-500">*</span>
               </label>
               <input
                 autoFocus
                 value={name}
                 onChange={(event) => setName(event.target.value)}
                 className={INPUT_CLASS}
-                placeholder={`${roleLabel} name`}
-                required
+                placeholder="Staff member name"
               />
             </div>
 
             <div>
               <label className="mb-2 block text-xs font-semibold text-slate-600">
-                Designation
+                Designation <span className="text-red-500">*</span>
               </label>
               <input
                 value={designation}
                 onChange={(event) => setDesignation(event.target.value)}
                 className={INPUT_CLASS}
                 placeholder="e.g. Deputy General Manager"
-                required
               />
             </div>
 
-            <div>
-              <label className="mb-2 block text-xs font-semibold text-slate-600">
-                Department
+            <div className="border border-[#dfe5df] bg-[#f8faf8] p-4">
+              <label className="flex cursor-pointer items-start gap-3">
+                <input
+                  type="checkbox"
+                  checked={isDefaultSupervisor}
+                  onChange={(event) =>
+                    setIsDefaultSupervisor(event.target.checked)
+                  }
+                  className="mt-0.5 h-4 w-4 accent-[#0d5634]"
+                />
+                <span>
+                  <span className="block text-sm font-semibold text-pia-ink">
+                    Default supervisor
+                  </span>
+                  <span className="mt-1 block text-xs leading-5 text-slate-500">
+                    Automatically preselect this person as supervisor when an
+                    intern is added to {department.name}. Only one staff member
+                    can be the default supervisor.
+                  </span>
+                </span>
               </label>
-              <select
-                value={departmentId}
-                onChange={(event) => setDepartmentId(event.target.value)}
-                className={INPUT_CLASS}
-                required
-              >
-                <option value="">Select department</option>
-                {departments.map((department) => (
-                  <option key={department.id} value={department.id}>
-                    {department.name} ({department.code})
-                  </option>
-                ))}
-              </select>
+            </div>
+
+            <div className="border-l-2 border-pia-gold/50 pl-3 text-xs leading-5 text-slate-500">
+              Manager, supervisor and mentor are assignment roles. Any active
+              staff member in this department can be selected for those roles.
             </div>
           </div>
 
@@ -169,7 +182,7 @@ export default function StaffForm({
               className="inline-flex h-10 items-center gap-2 rounded-md bg-pia-green px-4 text-sm font-semibold text-white transition hover:bg-pia-greenDark disabled:cursor-not-allowed disabled:opacity-60"
             >
               {saving && <Loader2 size={15} className="animate-spin" />}
-              {saving ? "Saving" : item ? "Save changes" : `Add ${roleLabel.toLowerCase()}`}
+              {saving ? "Saving" : item ? "Save changes" : "Add staff member"}
             </button>
           </div>
         </form>

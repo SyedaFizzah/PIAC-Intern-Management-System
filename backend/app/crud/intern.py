@@ -151,6 +151,70 @@ def get_dashboard_filter_options(db: Session) -> dict[str, list[str]]:
     }
 
 
+def get_intern_form_options(db: Session) -> dict[str, list[str]]:
+    """Return reusable form values already stored on intern records.
+
+    The frontend merges these database-backed values with its seeded lists. A
+    university, discipline, or skill typed for one intern therefore becomes
+    available to every admin on future Add/Edit Intern forms.
+    """
+
+    universities = [
+        row[0]
+        for row in (
+            db.query(Intern.university)
+            .filter(Intern.university.isnot(None), Intern.university != "")
+            .distinct()
+            .order_by(Intern.university.asc())
+            .all()
+        )
+        if row[0]
+    ]
+
+    disciplines = [
+        row[0]
+        for row in (
+            db.query(Intern.discipline)
+            .filter(Intern.discipline.isnot(None), Intern.discipline != "")
+            .distinct()
+            .order_by(Intern.discipline.asc())
+            .all()
+        )
+        if row[0]
+    ]
+
+    # Skills are stored as a comma-separated string on each intern record.
+    # Read only that column, split the saved values, trim whitespace, and
+    # de-duplicate case-insensitively so the options remain clean and global.
+    saved_skill_rows = (
+        db.query(Intern.skills)
+        .filter(Intern.skills.isnot(None), Intern.skills != "")
+        .distinct()
+        .all()
+    )
+
+    skill_by_key: dict[str, str] = {}
+    for (saved_skills,) in saved_skill_rows:
+        for raw_skill in str(saved_skills).split(","):
+            skill = raw_skill.strip()
+            if not skill:
+                continue
+            key = skill.casefold()
+            if key not in skill_by_key:
+                skill_by_key[key] = skill
+
+    skills = sorted(
+        skill_by_key.values(),
+        key=lambda value: value.casefold(),
+    )
+
+    return {
+        "universities": universities,
+        "disciplines": disciplines,
+        "skills": skills,
+    }
+
+
 def create_intern(db: Session, intern: InternCreate, unique_id: str) -> Intern:
     db_intern = Intern(
         unique_id=unique_id,

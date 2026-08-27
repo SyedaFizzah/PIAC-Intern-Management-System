@@ -107,6 +107,12 @@ class InternDashboardFilterOptions(BaseModel):
     universities: list[str]
 
 
+class InternFormOptions(BaseModel):
+    universities: list[str]
+    disciplines: list[str]
+    skills: list[str]
+
+
 class InternVerificationResponse(BaseModel):
     unique_id: str
     name: str

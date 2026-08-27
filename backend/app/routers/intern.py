@@ -1,24 +1,28 @@
 from math import ceil
 from pathlib import Path
-from typing import List, Literal, Optional, Type
+from typing import List, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
-from app.crud.intern import get_dashboard_filter_options, get_dashboard_interns
+from app.crud.department_staff import get_default_supervisor
+from app.crud.intern import (
+    get_dashboard_filter_options,
+    get_dashboard_interns,
+    get_intern_form_options,
+)
 from app.database import get_db
 from app.dependencies import get_current_admin
 from app.models.admin import Admin
 from app.models.department import Department
+from app.models.department_staff import DepartmentStaff
 from app.models.intern import Intern
-from app.models.manager import Manager
-from app.models.mentor import Mentor
-from app.models.supervisor import Supervisor
 from app.schemas.intern import (
     InternCreate,
     InternDashboardFilterOptions,
     InternDashboardPage,
+    InternFormOptions,
     InternResponse,
     InternUpdate,
 )
@@ -42,7 +46,6 @@ DASHBOARD_SORTS = Literal[
 
 def _validate_staff_member(
     db: Session,
-    model: Type[Manager] | Type[Supervisor] | Type[Mentor],
     member_id: Optional[int],
     department_id: int,
     role_name: str,
@@ -50,16 +53,28 @@ def _validate_staff_member(
     if member_id is None:
         return
 
-    member = db.query(model).filter(model.id == member_id).first()
+    member = (
+        db.query(DepartmentStaff)
+        .filter(DepartmentStaff.id == member_id)
+        .first()
+    )
     if not member:
         raise HTTPException(
             status_code=400,
             detail=f"Selected {role_name.lower()} does not exist.",
         )
+    if not member.active:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Selected {role_name.lower()} is inactive.",
+        )
     if member.department_id != department_id:
         raise HTTPException(
             status_code=400,
-            detail=f"Selected {role_name.lower()} does not belong to the selected department.",
+            detail=(
+                f"Selected {role_name.lower()} does not belong to the "
+                "selected department."
+            ),
         )
 
 
@@ -75,11 +90,14 @@ def _validate_department_assignments(
 
     department = db.query(Department).filter(Department.id == department_id).first()
     if not department:
-        raise HTTPException(status_code=400, detail="Selected department does not exist.")
+        raise HTTPException(
+            status_code=400,
+            detail="Selected department does not exist.",
+        )
 
-    _validate_staff_member(db, Manager, manager_id, department_id, "Manager")
-    _validate_staff_member(db, Supervisor, supervisor_id, department_id, "Supervisor")
-    _validate_staff_member(db, Mentor, mentor_id, department_id, "Mentor")
+    _validate_staff_member(db, manager_id, department_id, "Manager")
+    _validate_staff_member(db, supervisor_id, department_id, "Supervisor")
+    _validate_staff_member(db, mentor_id, department_id, "Mentor")
 
 
 @router.post("/", response_model=InternResponse)
@@ -88,11 +106,16 @@ def create_intern(
     db: Session = Depends(get_db),
     current_admin: Admin = Depends(get_current_admin),
 ):
+    supervisor_id = payload.supervisor_id
+    if supervisor_id is None:
+        default_supervisor = get_default_supervisor(db, payload.department_id)
+        supervisor_id = default_supervisor.id if default_supervisor else None
+
     _validate_department_assignments(
         db,
         payload.department_id,
         payload.manager_id,
-        payload.supervisor_id,
+        supervisor_id,
         payload.mentor_id,
     )
 
@@ -111,7 +134,7 @@ def create_intern(
         duration_weeks=payload.duration_weeks,
         valid_until=payload.valid_until,
         mentor_id=payload.mentor_id,
-        supervisor_id=payload.supervisor_id,
+        supervisor_id=supervisor_id,
         manager_id=payload.manager_id,
     )
     db.add(intern)
@@ -123,6 +146,14 @@ def create_intern(
         raise HTTPException(status_code=500, detail=str(exc))
     db.refresh(intern)
     return intern
+
+
+@router.get("/form-options", response_model=InternFormOptions)
+def intern_form_options(
+    db: Session = Depends(get_db),
+    current_admin: Admin = Depends(get_current_admin),
+):
+    return get_intern_form_options(db)
 
 
 @router.get("/dashboard/options", response_model=InternDashboardFilterOptions)
@@ -137,7 +168,7 @@ def dashboard_filter_options(
 def dashboard_interns(
     search: Optional[str] = Query(default=None, max_length=200),
     department: Optional[str] = Query(default=None, max_length=100),
-    gender: Optional[str] = Query(default=None, max_length=20),
+    gender: Optional[str] = Query(default=None, max_length=30),
     university: Optional[str] = Query(default=None, max_length=200),
     sort: DASHBOARD_SORTS = "newest",
     page: int = Query(default=1, ge=1),
@@ -168,9 +199,68 @@ def dashboard_interns(
 
 @router.get("/", response_model=List[InternResponse])
 def list_interns(db: Session = Depends(get_db)):
-    # Kept unchanged for Department Staff and document pages that still use
-    # the existing full-list endpoint.
     return db.query(Intern).order_by(Intern.id.desc()).all()
+
+
+@router.get("/document-candidates")
+def document_candidates(
+    db: Session = Depends(get_db),
+    current_admin: Admin = Depends(get_current_admin),
+):
+    """Return only the fields needed by document-generation workspaces."""
+    interns = (
+        db.query(Intern)
+        .options(joinedload(Intern.department))
+        .order_by(Intern.id.desc())
+        .all()
+    )
+
+    items = []
+    for intern in interns:
+        missing_assignments = []
+        if intern.manager_id is None:
+            missing_assignments.append("Manager")
+        if intern.supervisor_id is None:
+            missing_assignments.append("Supervisor")
+        if intern.mentor_id is None:
+            missing_assignments.append("Mentor")
+
+        cnic_path = Path(intern.cnic_path) if intern.cnic_path else None
+        photo_path = Path(intern.photo_path) if intern.photo_path else None
+
+        items.append(
+            {
+                "id": intern.id,
+                "unique_id": intern.unique_id,
+                "name": intern.name,
+                "department_id": intern.department_id,
+                "department_name": (
+                    intern.department.name if intern.department else None
+                ),
+                "department_code": (
+                    intern.department.code if intern.department else None
+                ),
+                "university": intern.university,
+                "manager_id": intern.manager_id,
+                "supervisor_id": intern.supervisor_id,
+                "mentor_id": intern.mentor_id,
+                "assignment_complete": not missing_assignments,
+                "missing_assignments": missing_assignments,
+                "has_photo": bool(
+                    photo_path and photo_path.exists() and photo_path.is_file()
+                ),
+                "has_cnic_document": bool(
+                    cnic_path and cnic_path.exists() and cnic_path.is_file()
+                ),
+                "security_letter_issued_at": (
+                    intern.security_letter_issued_at.isoformat()
+                    if intern.security_letter_issued_at
+                    else None
+                ),
+            }
+        )
+
+    return items
 
 
 @router.get("/{intern_id}", response_model=InternResponse)
@@ -194,6 +284,19 @@ def update_intern(
 
     update_data = payload.model_dump(exclude_unset=True)
     target_department_id = update_data.get("department_id", intern.department_id)
+    department_changed = target_department_id != intern.department_id
+
+    if department_changed:
+        if "manager_id" not in update_data:
+            update_data["manager_id"] = None
+        if "mentor_id" not in update_data:
+            update_data["mentor_id"] = None
+        if "supervisor_id" not in update_data:
+            default_supervisor = get_default_supervisor(db, target_department_id)
+            update_data["supervisor_id"] = (
+                default_supervisor.id if default_supervisor else None
+            )
+
     target_manager_id = update_data.get("manager_id", intern.manager_id)
     target_supervisor_id = update_data.get("supervisor_id", intern.supervisor_id)
     target_mentor_id = update_data.get("mentor_id", intern.mentor_id)
@@ -224,8 +327,29 @@ def delete_intern(
     intern = db.query(Intern).filter(Intern.id == intern_id).first()
     if not intern:
         raise HTTPException(status_code=404, detail="Intern not found")
+
+    stored_paths = [
+        getattr(intern, "photo_path", None),
+        getattr(intern, "cnic_path", None),
+        getattr(intern, "university_id_card_path", None),
+        getattr(intern, "CV_path", None),
+        getattr(intern, "ID_card_path", None),
+        getattr(intern, "qr_code_path", None),
+    ]
+
     db.delete(intern)
     db.commit()
+
+    for path_value in stored_paths:
+        if not path_value:
+            continue
+        try:
+            file_path = Path(path_value)
+            if file_path.is_file():
+                file_path.unlink()
+        except OSError:
+            pass
+
     return {"detail": "Intern deleted"}
 
 
@@ -235,7 +359,10 @@ def get_intern_photo(intern_id: int, db: Session = Depends(get_db)):
     if not intern:
         raise HTTPException(status_code=404, detail="Intern not found")
     if not intern.photo_path:
-        raise HTTPException(status_code=404, detail="No photo uploaded for this intern")
+        raise HTTPException(
+            status_code=404,
+            detail="No photo uploaded for this intern",
+        )
 
     photo_path = Path(intern.photo_path)
     if not photo_path.exists():

@@ -5,6 +5,7 @@ import CreatableSelect from "react-select/creatable";
 import {
   ArrowLeft,
   Calendar,
+  FileText,
   GraduationCap,
   Image,
   User,
@@ -12,6 +13,7 @@ import {
 import client from "../api/client";
 import Topbar from "../components/layout/Topbar";
 import { useDepartmentStaff } from "../hooks/useDepartmentStaff";
+import { useInternFormOptions } from "../hooks/useInternFormOptions";
 import { universities } from "../data/universities";
 import { disciplines } from "../data/disciplines";
 import { genders } from "../data/genders";
@@ -19,7 +21,29 @@ import { skills as skillOptions } from "../data/skills";
 import { selectStyles } from "../utils/selectStyles";
 
 const INPUT_CLASS =
-  "h-11 w-full rounded-md border border-[#d9dfda] bg-white px-3.5 text-sm text-pia-ink outline-none transition placeholder:text-slate-400 focus:border-pia-green/60 focus:ring-2 focus:ring-pia-green/10";
+  "h-11 w-full rounded-md border bg-white px-3.5 text-sm text-pia-ink outline-none transition placeholder:text-slate-400 focus:ring-2";
+
+function inputClass(hasError) {
+  return `${INPUT_CLASS} ${
+    hasError
+      ? "border-red-300 focus:border-red-400 focus:ring-red-100"
+      : "border-[#d9dfda] focus:border-pia-green/60 focus:ring-pia-green/10"
+  }`;
+}
+
+function selectStylesForError(hasError) {
+  if (!hasError) return selectStyles;
+
+  return {
+    ...selectStyles,
+    control: (base, state) => ({
+      ...selectStyles.control(base, state),
+      borderColor: "#fca5a5",
+      boxShadow: state.isFocused ? "0 0 0 3px rgba(239, 68, 68, 0.08)" : "none",
+      "&:hover": { borderColor: "#f87171" },
+    }),
+  };
+}
 
 function SectionHeading({ icon: Icon, title, description }) {
   return (
@@ -39,24 +63,100 @@ function FieldLabel({ children, optional = false }) {
   return (
     <label className="mb-2 block text-xs font-semibold text-slate-600">
       {children}
-      {optional && <span className="ml-1 font-normal text-slate-400">Optional</span>}
+      {optional ? (
+        <span className="ml-1 font-normal text-slate-400">Optional</span>
+      ) : (
+        <span className="ml-1 text-red-500" aria-hidden="true">*</span>
+      )}
     </label>
+  );
+}
+
+function FieldError({ message }) {
+  if (!message) return null;
+  return <p className="mt-1.5 text-xs font-medium text-red-600">{message}</p>;
+}
+
+function FilePicker({
+  label,
+  description,
+  file,
+  accept,
+  onChange,
+  required = false,
+  error,
+}) {
+  return (
+    <div>
+      <FieldLabel optional={!required}>{label}</FieldLabel>
+      <label
+        className={`flex min-h-24 cursor-pointer items-center gap-4 rounded-md border border-dashed bg-[#fafbfa] px-4 py-4 transition hover:bg-[#f6f9f7] ${
+          error
+            ? "border-red-300 hover:border-red-400"
+            : "border-[#cbd5cc] hover:border-pia-green/50"
+        }`}
+      >
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-[#eaf2ec] text-pia-green">
+          <FileText size={18} />
+        </span>
+        <span className="min-w-0">
+          <span className="block truncate text-sm font-semibold text-pia-ink">
+            {file ? file.name : `Choose ${label.toLowerCase()}`}
+          </span>
+          <span className="mt-1 block text-xs leading-5 text-slate-400">
+            {description}
+          </span>
+        </span>
+        <input
+          type="file"
+          accept={accept}
+          className="hidden"
+          onChange={(event) => onChange(event.target.files?.[0] || null)}
+        />
+      </label>
+      <FieldError message={error} />
+    </div>
   );
 }
 
 function staffOptions(records, departmentId) {
   if (!departmentId) return [];
   return records
-    .filter((record) => record.department_id === departmentId)
+    .filter(
+      (record) =>
+        record.department_id === departmentId && record.active !== false
+    )
     .map((record) => ({
       value: record.id,
-      label: `${record.name} — ${record.designation}`,
+      label: `${record.name} - ${record.designation}`,
     }));
+}
+
+function mergeValues(...groups) {
+  const seen = new Set();
+  const values = [];
+
+  groups.flat().forEach((item) => {
+    const value = String(item || "").trim();
+    if (!value) return;
+    const key = value.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    values.push(value);
+  });
+
+  return values.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+}
+
+function selectedOption(options, value) {
+  if (!value) return null;
+  return options.find((option) => option.value === value) || { value, label: value };
 }
 
 export default function AddIntern() {
   const navigate = useNavigate();
   const staff = useDepartmentStaff();
+  const formOptions = useInternFormOptions();
 
   const [name, setName] = useState("");
   const [fatherName, setFatherName] = useState("");
@@ -68,25 +168,45 @@ export default function AddIntern() {
   const [managerId, setManagerId] = useState(null);
   const [supervisorId, setSupervisorId] = useState(null);
   const [mentorId, setMentorId] = useState(null);
+  const [projectName, setProjectName] = useState("");
   const [skills, setSkills] = useState([]);
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [photo, setPhoto] = useState(null);
+  const [cnicDocument, setCnicDocument] = useState(null);
+  const [cv, setCv] = useState(null);
+  const [universityIdCard, setUniversityIdCard] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState({});
 
   const universityOptions = useMemo(
-    () => universities.map((item) => ({ value: item, label: item })),
-    []
+    () =>
+      mergeValues(universities, formOptions.universities).map((item) => ({
+        value: item,
+        label: item,
+      })),
+    [formOptions.universities]
   );
+
   const disciplineOptions = useMemo(
-    () => disciplines.map((item) => ({ value: item, label: item })),
-    []
+    () =>
+      mergeValues(disciplines, formOptions.disciplines).map((item) => ({
+        value: item,
+        label: item,
+      })),
+    [formOptions.disciplines]
   );
+
   const skillSelectOptions = useMemo(
-    () => skillOptions.map((item) => ({ value: item, label: item })),
-    []
+    () =>
+      mergeValues(skillOptions, formOptions.skills).map((item) => ({
+        value: item,
+        label: item,
+      })),
+    [formOptions.skills]
   );
+
   const departmentOptions = useMemo(
     () =>
       staff.departments.map((department) => ({
@@ -96,54 +216,115 @@ export default function AddIntern() {
     [staff.departments]
   );
 
-  const managerOptions = useMemo(
-    () => staffOptions(staff.managers, departmentId),
-    [staff.managers, departmentId]
+  const departmentStaffOptions = useMemo(
+    () => staffOptions(staff.staff, departmentId),
+    [staff.staff, departmentId]
   );
-  const supervisorOptions = useMemo(
-    () => staffOptions(staff.supervisors, departmentId),
-    [staff.supervisors, departmentId]
-  );
-  const mentorOptions = useMemo(
-    () => staffOptions(staff.mentors, departmentId),
-    [staff.mentors, departmentId]
-  );
+
+  const managerOptions = departmentStaffOptions;
+  const supervisorOptions = departmentStaffOptions;
+  const mentorOptions = departmentStaffOptions;
 
   function logout() {
     localStorage.removeItem("pia_admin_token");
     navigate("/login");
   }
 
+  function clearFieldError(key) {
+    setFieldErrors((previous) => {
+      if (!previous[key]) return previous;
+      const next = { ...previous };
+      delete next[key];
+      return next;
+    });
+  }
+
   function changeDepartment(selected) {
-    setDepartmentId(selected?.value ?? null);
+    const nextDepartmentId = selected?.value ?? null;
+    setDepartmentId(nextDepartmentId);
     setManagerId(null);
-    setSupervisorId(null);
     setMentorId(null);
+
+    const defaultSupervisor = staff.staff.find(
+      (member) =>
+        member.department_id === nextDepartmentId &&
+        member.active !== false &&
+        member.is_default_supervisor
+    );
+    setSupervisorId(defaultSupervisor?.id ?? null);
+    clearFieldError("departmentId");
+  }
+
+  function validateForm() {
+    const errors = {};
+    const cnicDigits = cnic.replace(/\D/g, "");
+
+    if (!name.trim()) errors.name = "Full name is required.";
+    if (!fatherName.trim()) errors.fatherName = "Father's name is required.";
+    if (!gender) errors.gender = "Please select a gender.";
+    if (cnicDigits.length !== 13) errors.cnic = "CNIC must contain exactly 13 digits.";
+    if (!university.trim()) errors.university = "Please select or enter a university.";
+    if (!discipline.trim()) errors.discipline = "Please select or enter a discipline.";
+    if (!departmentId) errors.departmentId = "Please select a department.";
+    if (!startDate) errors.startDate = "Start date is required.";
+    if (!endDate) errors.endDate = "End date is required.";
+    if (!photo) errors.photo = "Profile photograph is required.";
+    if (!cnicDocument) {
+      errors.cnicDocument = "CNIC PDF containing both front and back is required.";
+    } else if (!cnicDocument.name.toLowerCase().endsWith(".pdf")) {
+      errors.cnicDocument = "CNIC document must be uploaded as a PDF.";
+    }
+    if (!universityIdCard) {
+      errors.universityIdCard = "University ID card image or PDF is required.";
+    }
+
+    if (startDate && endDate && new Date(endDate) <= new Date(startDate)) {
+      errors.endDate = "End date must be after the start date.";
+    }
+
+    return errors;
+  }
+
+  async function uploadFiles(internId) {
+    const uploads = [
+      { label: "profile photo", endpoint: "photo", file: photo, required: true },
+      { label: "CNIC PDF", endpoint: "cnic", file: cnicDocument, required: true },
+      cv && { label: "CV", endpoint: "cv", file: cv, required: false },
+      {
+        label: "university ID card",
+        endpoint: "university-id-card",
+        file: universityIdCard,
+        required: true,
+      },
+    ].filter(Boolean);
+
+    const results = await Promise.allSettled(
+      uploads.map(({ endpoint, file }) => {
+        const formData = new FormData();
+        formData.append("file", file);
+        return client.post(`/uploads/interns/${internId}/${endpoint}`, formData);
+      })
+    );
+
+    return uploads
+      .map((upload, index) => ({ ...upload, result: results[index] }))
+      .filter(({ result }) => result.status === "rejected")
+      .map(({ label, required }) => ({ label, required }));
   }
 
   async function handleSubmit(event) {
     event.preventDefault();
-    setSubmitting(true);
     setError("");
 
-    const cnicDigits = cnic.replace(/\D/g, "");
-    if (cnicDigits.length !== 13) {
-      setError("CNIC must contain exactly 13 digits.");
-      setSubmitting(false);
+    const errors = validateForm();
+    setFieldErrors(errors);
+
+    if (Object.keys(errors).length > 0) {
+      setError("Please correct the highlighted fields before saving the intern.");
       return;
     }
 
-    if (!university || !discipline || !gender || !departmentId) {
-      setError("University, discipline, gender and department are required.");
-      setSubmitting(false);
-      return;
-    }
-
-    if (!startDate || !endDate || new Date(endDate) <= new Date(startDate)) {
-      setError("End date must be after the start date.");
-      setSubmitting(false);
-      return;
-    }
+    setSubmitting(true);
 
     const msPerWeek = 1000 * 60 * 60 * 24 * 7;
     const durationWeeks = Math.max(
@@ -153,16 +334,17 @@ export default function AddIntern() {
 
     try {
       const internResponse = await client.post("/interns/", {
-        name,
-        father_name: fatherName,
+        name: name.trim(),
+        father_name: fatherName.trim(),
         gender,
         cnic,
-        university,
-        discipline,
+        university: university.trim(),
+        discipline: discipline.trim(),
         department_id: departmentId,
         manager_id: managerId,
         supervisor_id: supervisorId,
         mentor_id: mentorId,
+        project_name: projectName.trim() || null,
         skills: skills.map((item) => item.value).join(", "),
         start_date: startDate,
         duration_weeks: durationWeeks,
@@ -170,15 +352,36 @@ export default function AddIntern() {
       });
 
       const internId = internResponse.data.id;
-      if (photo) {
-        const formData = new FormData();
-        formData.append("file", photo);
-        await client.post(`/uploads/interns/${internId}/photo`, formData, {
-          headers: { "Content-Type": "multipart/form-data" },
-        });
+      const failedUploads = await uploadFiles(internId);
+      const failedRequiredUploads = failedUploads.filter((item) => item.required);
+      const failedOptionalUploads = failedUploads.filter((item) => !item.required);
+
+      if (failedRequiredUploads.length > 0) {
+        try {
+          await client.delete(`/interns/${internId}`);
+        } catch (cleanupError) {
+          console.error("Could not remove incomplete intern record:", cleanupError);
+        }
+
+        setError(
+          `The intern was not added because these required files could not be uploaded: ${failedRequiredUploads
+            .map((item) => item.label)
+            .join(", ")}. Please check the files and try again.`
+        );
+        return;
       }
 
-      navigate("/");
+      navigate(`/interns/${internId}`, {
+        state: {
+          notice:
+            failedOptionalUploads.length === 0
+              ? "Intern created successfully."
+              : `Intern created successfully, but the optional ${failedOptionalUploads
+                  .map((item) => item.label)
+                  .join(", ")} could not be uploaded. You can upload it later from the intern profile.`,
+          noticeTone: failedOptionalUploads.length === 0 ? "success" : "warning",
+        },
+      });
     } catch (submitError) {
       const detail = submitError.response?.data?.detail;
       setError(
@@ -190,6 +393,8 @@ export default function AddIntern() {
       setSubmitting(false);
     }
   }
+
+  const loadError = staff.error || formOptions.error;
 
   return (
     <div className="dashboard-shell min-h-screen text-pia-ink">
@@ -212,17 +417,24 @@ export default function AddIntern() {
             Add intern
           </h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
-            Create the intern record and assign the appropriate department manager, supervisor and mentor.
+            Fill in the details for the new intern. 
+          </p>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
+            Required fields are marked with an asterisk (*). 
+          </p>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
+            You can add optional files later from the intern profile.
           </p>
         </header>
 
         <form
           onSubmit={handleSubmit}
+          noValidate
           className="mt-6 overflow-hidden rounded-lg border border-white/80 bg-white/95 shadow-[0_18px_50px_-40px_rgba(18,38,28,0.55)] backdrop-blur-sm"
         >
-          {(error || staff.error) && (
+          {(error || loadError) && (
             <div className="m-6 border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">
-              {error || staff.error}
+              {error || loadError}
             </div>
           )}
 
@@ -237,7 +449,7 @@ export default function AddIntern() {
               <div>
                 <FieldLabel>Full name</FieldLabel>
                 <input
-                  className={INPUT_CLASS}
+                  className={inputClass(fieldErrors.name)}
                   value={name}
                   onChange={(event) => {
                     const formatted = event.target.value
@@ -247,30 +459,36 @@ export default function AddIntern() {
                       .toLowerCase()
                       .replace(/\b\w/g, (character) => character.toUpperCase());
                     setName(formatted);
+                    clearFieldError("name");
                   }}
                   placeholder="Intern's full name"
-                  required
                 />
+                <FieldError message={fieldErrors.name} />
               </div>
 
               <div>
                 <FieldLabel>Father&apos;s name</FieldLabel>
                 <input
-                  className={INPUT_CLASS}
+                  className={inputClass(fieldErrors.fatherName)}
                   value={fatherName}
-                  onChange={(event) => setFatherName(event.target.value)}
+                  onChange={(event) => {
+                    setFatherName(event.target.value);
+                    clearFieldError("fatherName");
+                  }}
                   placeholder="Father's full name"
-                  required
                 />
+                <FieldError message={fieldErrors.fatherName} />
               </div>
 
               <div>
                 <FieldLabel>Gender</FieldLabel>
                 <select
-                  className={INPUT_CLASS}
+                  className={inputClass(fieldErrors.gender)}
                   value={gender}
-                  onChange={(event) => setGender(event.target.value)}
-                  required
+                  onChange={(event) => {
+                    setGender(event.target.value);
+                    clearFieldError("gender");
+                  }}
                 >
                   <option value="">Select gender</option>
                   {genders.map((item) => (
@@ -279,13 +497,14 @@ export default function AddIntern() {
                     </option>
                   ))}
                 </select>
+                <FieldError message={fieldErrors.gender} />
               </div>
 
               <div>
-                <FieldLabel>CNIC</FieldLabel>
+                <FieldLabel>CNIC number</FieldLabel>
                 <input
                   inputMode="numeric"
-                  className={INPUT_CLASS}
+                  className={inputClass(fieldErrors.cnic)}
                   value={cnic}
                   onChange={(event) => {
                     const digits = event.target.value.replace(/\D/g, "").slice(0, 13);
@@ -297,11 +516,11 @@ export default function AddIntern() {
                       formatted = `${digits.slice(0, 5)}-${digits.slice(5, 12)}-${digits.slice(12)}`;
                     }
                     setCnic(formatted);
-                    if (error.includes("CNIC")) setError("");
+                    clearFieldError("cnic");
                   }}
                   placeholder="XXXXX-XXXXXXX-X"
-                  required
                 />
+                <FieldError message={fieldErrors.cnic} />
               </div>
             </div>
           </section>
@@ -310,32 +529,46 @@ export default function AddIntern() {
             <SectionHeading
               icon={GraduationCap}
               title="Education and placement"
-              description="Select the academic background, department and reporting structure."
+              description="Provide details about the intern's education and placement information."
             />
 
             <div className="grid gap-5 md:grid-cols-2">
               <div>
                 <FieldLabel>University</FieldLabel>
-                <Select
+                <CreatableSelect
                   options={universityOptions}
-                  value={universityOptions.find((option) => option.value === university) || null}
-                  onChange={(selected) => setUniversity(selected?.value || "")}
-                  placeholder="Select university"
+                  value={selectedOption(universityOptions, university)}
+                  onChange={(selected) => {
+                    setUniversity(selected?.value || "");
+                    clearFieldError("university");
+                  }}
+                  placeholder="Select or type university"
+                  formatCreateLabel={(value) => `Use new university: ${value}`}
                   isSearchable
-                  styles={selectStyles}
+                  isClearable
+                  isLoading={formOptions.loading}
+                  styles={selectStylesForError(fieldErrors.university)}
                 />
+                <FieldError message={fieldErrors.university} />
               </div>
 
               <div>
                 <FieldLabel>Discipline</FieldLabel>
-                <Select
+                <CreatableSelect
                   options={disciplineOptions}
-                  value={disciplineOptions.find((option) => option.value === discipline) || null}
-                  onChange={(selected) => setDiscipline(selected?.value || "")}
-                  placeholder="Select discipline"
+                  value={selectedOption(disciplineOptions, discipline)}
+                  onChange={(selected) => {
+                    setDiscipline(selected?.value || "");
+                    clearFieldError("discipline");
+                  }}
+                  placeholder="Select or type discipline"
+                  formatCreateLabel={(value) => `Use new discipline: ${value}`}
                   isSearchable
-                  styles={selectStyles}
+                  isClearable
+                  isLoading={formOptions.loading}
+                  styles={selectStylesForError(fieldErrors.discipline)}
                 />
+                <FieldError message={fieldErrors.discipline} />
               </div>
 
               <div className="md:col-span-2">
@@ -347,8 +580,10 @@ export default function AddIntern() {
                   placeholder={staff.loading ? "Loading departments..." : "Select department"}
                   isSearchable
                   isDisabled={staff.loading}
-                  styles={selectStyles}
+                  styles={selectStylesForError(fieldErrors.departmentId)}
                 />
+                <FieldError message={fieldErrors.departmentId} />
+                
               </div>
 
               <div>
@@ -361,7 +596,7 @@ export default function AddIntern() {
                   isSearchable
                   isClearable
                   isDisabled={!departmentId || staff.loading}
-                  noOptionsMessage={() => "No managers configured for this department"}
+                  noOptionsMessage={() => "No department staff configured yet"}
                   styles={selectStyles}
                 />
               </div>
@@ -376,12 +611,12 @@ export default function AddIntern() {
                   isSearchable
                   isClearable
                   isDisabled={!departmentId || staff.loading}
-                  noOptionsMessage={() => "No supervisors configured for this department"}
+                  noOptionsMessage={() => "No department staff configured yet"}
                   styles={selectStyles}
                 />
               </div>
 
-              <div className="md:col-span-1">
+              <div>
                 <FieldLabel optional>Mentor</FieldLabel>
                 <Select
                   options={mentorOptions}
@@ -391,7 +626,7 @@ export default function AddIntern() {
                   isSearchable
                   isClearable
                   isDisabled={!departmentId || staff.loading}
-                  noOptionsMessage={() => "No mentors configured for this department"}
+                  noOptionsMessage={() => "No department staff configured yet"}
                   styles={selectStyles}
                 />
               </div>
@@ -402,10 +637,21 @@ export default function AddIntern() {
             <SectionHeading
               icon={Calendar}
               title="Internship details"
-              description="Set the internship period and relevant working skills."
+              description="Set the internship period, project or assignment and relevant working skills."
             />
 
             <div className="grid gap-5 md:grid-cols-2">
+              <div className="md:col-span-2">
+                <FieldLabel optional>Project / assignment name</FieldLabel>
+                <input
+                  className={inputClass(false)}
+                  value={projectName}
+                  onChange={(event) => setProjectName(event.target.value)}
+                  placeholder="Project can also be added or changed later"
+                  maxLength={255}
+                />
+              </div>
+
               <div className="md:col-span-2">
                 <FieldLabel optional>Skills</FieldLabel>
                 <CreatableSelect
@@ -413,6 +659,7 @@ export default function AddIntern() {
                   value={skills}
                   onChange={(selected) => setSkills(selected || [])}
                   placeholder="Select or type skills"
+                  formatCreateLabel={(value) => `Use new skill: ${value}`}
                   isMulti
                   isSearchable
                   closeMenuOnSelect={false}
@@ -424,23 +671,30 @@ export default function AddIntern() {
                 <FieldLabel>Start date</FieldLabel>
                 <input
                   type="date"
-                  className={INPUT_CLASS}
+                  className={inputClass(fieldErrors.startDate)}
                   value={startDate}
-                  onChange={(event) => setStartDate(event.target.value)}
-                  required
+                  onChange={(event) => {
+                    setStartDate(event.target.value);
+                    clearFieldError("startDate");
+                    clearFieldError("endDate");
+                  }}
                 />
+                <FieldError message={fieldErrors.startDate} />
               </div>
 
               <div>
                 <FieldLabel>End date</FieldLabel>
                 <input
                   type="date"
-                  className={INPUT_CLASS}
+                  className={inputClass(fieldErrors.endDate)}
                   value={endDate}
-                  onChange={(event) => setEndDate(event.target.value)}
+                  onChange={(event) => {
+                    setEndDate(event.target.value);
+                    clearFieldError("endDate");
+                  }}
                   min={startDate}
-                  required
                 />
+                <FieldError message={fieldErrors.endDate} />
               </div>
             </div>
           </section>
@@ -448,29 +702,78 @@ export default function AddIntern() {
           <section className="p-6 sm:p-7">
             <SectionHeading
               icon={Image}
-              title="Profile photograph"
-              description="Upload a clear portrait for the intern profile and ID card."
+              title="Files and supporting documents"
+              description="Provide the required files and supporting documents"
             />
 
-            <label className="flex min-h-24 cursor-pointer items-center gap-4 rounded-md border border-dashed border-[#cbd5cc] bg-[#fafbfa] px-5 py-4 transition hover:border-pia-green/50 hover:bg-[#f6f9f7]">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-[#eaf2ec] text-pia-green">
-                <Image size={18} />
-              </span>
-              <span className="min-w-0">
-                <span className="block truncate text-sm font-semibold text-pia-ink">
-                  {photo ? photo.name : "Choose profile photograph"}
-                </span>
-                <span className="mt-1 block text-xs text-slate-400">
-                  JPG, PNG or another supported image format
-                </span>
-              </span>
-              <input
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={(event) => setPhoto(event.target.files?.[0] || null)}
+            <div className="grid gap-5 md:grid-cols-2">
+              <div>
+                <FieldLabel>Profile photograph</FieldLabel>
+                <label
+                  className={`flex min-h-24 cursor-pointer items-center gap-4 rounded-md border border-dashed bg-[#fafbfa] px-4 py-4 transition hover:bg-[#f6f9f7] ${
+                    fieldErrors.photo
+                      ? "border-red-300 hover:border-red-400"
+                      : "border-[#cbd5cc] hover:border-pia-green/50"
+                  }`}
+                >
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-[#eaf2ec] text-pia-green">
+                    <Image size={18} />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-semibold text-pia-ink">
+                      {photo ? photo.name : "Choose profile photograph"}
+                    </span>
+                    <span className="mt-1 block text-xs text-slate-400">
+                      JPG, JPEG, PNG or WEBP
+                    </span>
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    onChange={(event) => {
+                      setPhoto(event.target.files?.[0] || null);
+                      clearFieldError("photo");
+                    }}
+                  />
+                </label>
+                <FieldError message={fieldErrors.photo} />
+              </div>
+
+              <FilePicker
+                label="CNIC PDF"
+                description="Required — one PDF containing both the front and back of the CNIC, up to 10 MB"
+                file={cnicDocument}
+                accept="application/pdf,.pdf"
+                required
+                error={fieldErrors.cnicDocument}
+                onChange={(file) => {
+                  setCnicDocument(file);
+                  clearFieldError("cnicDocument");
+                }}
               />
-            </label>
+
+              <FilePicker
+                label="CV"
+                description="PDF, DOC or DOCX, up to 10 MB"
+                file={cv}
+                accept=".pdf,.doc,.docx"
+                onChange={setCv}
+              />
+
+              <FilePicker
+                label="University ID card"
+                description="Required — JPG, PNG, WEBP or PDF, up to 10 MB"
+                file={universityIdCard}
+                accept="image/jpeg,image/png,image/webp,.pdf"
+                required
+                error={fieldErrors.universityIdCard}
+                onChange={(file) => {
+                  setUniversityIdCard(file);
+                  clearFieldError("universityIdCard");
+                }}
+              />
+            </div>
           </section>
 
           <footer className="flex flex-col-reverse gap-3 border-t border-[#e5e9e5] bg-[#fafbfa] px-6 py-4 sm:flex-row sm:items-center sm:justify-end sm:px-7">
