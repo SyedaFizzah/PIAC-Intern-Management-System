@@ -149,6 +149,6 @@ export function downloadSecurityLetter(
       { responseType: "blob" }
     )
     .then((response) =>
-      downloadBlob(response, `${safeName}-security-letter.pdf`)
+      downloadBlob(response, `${safeName}-security-letter.zip`)
     );
 }

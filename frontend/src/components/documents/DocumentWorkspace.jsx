@@ -20,7 +20,7 @@ const TYPE_CONFIG = {
     title: "Security Letter",
     eyebrow: "Official documentation",
     description:
-      "Build one department security letter from selected interns. Each intern can be included only once, and their stored CNIC PDFs are appended automatically.",
+      "Build one department security-letter package. The download contains the official DOCX plus a separate compiled PDF of the selected interns' CNIC-card copies.",
     actionLabel: "Generate security letter",
     documentType: "security",
   },
@@ -812,7 +812,7 @@ export default function DocumentWorkspace({ type }) {
                 <div className="flex flex-col gap-3 border-t border-[#e7ebe7] bg-[#fbfcfb] px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
                   <p className="text-xs leading-5 text-slate-400">
                     {type === "security"
-                      ? "The final PDF contains the security letter first, followed by each selected intern's stored CNIC PDF."
+                      ? "The download is one ZIP containing the Security Letter DOCX and a separate compiled CNIC-copies PDF."
                       : "Bulk generation returns one ZIP containing a separately named document for each selected intern."}
                   </p>
 
@@ -829,7 +829,7 @@ export default function DocumentWorkspace({ type }) {
                     {busyKey === "bulk" || busyKey === "security-bulk"
                       ? "Generating..."
                       : type === "security"
-                        ? `Generate letter (${selectedIds.size})`
+                        ? `Generate package (${selectedIds.size})`
                         : `Generate ZIP (${selectedIds.size})`}
                   </button>
                 </div>

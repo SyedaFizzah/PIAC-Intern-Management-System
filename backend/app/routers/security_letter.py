@@ -1,9 +1,16 @@
-from datetime import datetime, timezone
+from __future__ import annotations
+
+import re
+import shutil
+import tempfile
+from datetime import date, datetime, timezone
 from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
+from starlette.background import BackgroundTask
 
 from app.database import get_db
 from app.dependencies import get_current_admin
@@ -16,6 +23,11 @@ from app.services.documents.bulk import load_bulk_interns, missing_assignments
 from app.services.documents.signatory import resolve_signatory
 
 router = APIRouter(prefix="/security", tags=["Security Letters"])
+
+
+def _safe_filename_part(value: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9_-]+", "_", (value or "").strip())
+    return cleaned.strip("_") or "Department"
 
 
 @router.post("/department/{department_id}")
@@ -82,9 +94,7 @@ def create_security_letter(
     for intern in interns:
         missing = missing_assignments(intern)
         if missing:
-            incomplete.append(
-                f"{intern.unique_id} ({', '.join(missing)})"
-            )
+            incomplete.append(f"{intern.unique_id} ({', '.join(missing)})")
     if incomplete:
         raise HTTPException(
             status_code=400,
@@ -98,7 +108,9 @@ def create_security_letter(
     start_date = min(intern.start_date for intern in interns)
     end_date = max(intern.valid_until for intern in interns)
 
-    pdf_path: Path | None = None
+    package_dir = Path(tempfile.mkdtemp(prefix="piac-security-letter-"))
+    zip_path: Path | None = None
+
     try:
         signatory = resolve_signatory(
             db,
@@ -107,19 +119,30 @@ def create_security_letter(
             signatory_id=payload.signatory_id,
             include_signature=payload.include_signature,
         )
-        generated_path = generate_security_letter(
+
+        mode = "signed" if payload.include_signature else "unsigned"
+        file_stub = (
+            f"Security_Letter_{_safe_filename_part(department.name)}_"
+            f"{date.today().isoformat()}_{mode}"
+        )
+
+        docx_path, cnic_pdf_path = generate_security_letter(
             interns=interns,
             department=department.name,
             start_date=start_date,
             end_date=end_date,
             signatory=signatory,
             include_signature=payload.include_signature,
+            output_dir=package_dir,
+            file_stub=file_stub,
         )
-        pdf_path = Path(generated_path)
 
-        # Mark inclusion only after the complete PDF (including CNIC copies)
-        # has been created successfully. The conditional update also prevents
-        # a second concurrent request from successfully issuing the same intern.
+        zip_path = package_dir / f"{file_stub}.zip"
+        with ZipFile(zip_path, "w", compression=ZIP_DEFLATED) as archive:
+            archive.write(docx_path, arcname=docx_path.name)
+            archive.write(cnic_pdf_path, arcname=cnic_pdf_path.name)
+
+        # Only mark interns after BOTH files and the final ZIP exist.
         issued_at = datetime.now(timezone.utc)
         selected_ids = [intern.id for intern in interns]
         updated = (
@@ -136,38 +159,39 @@ def create_security_letter(
 
         if updated != len(selected_ids):
             db.rollback()
-            if pdf_path.is_file():
-                pdf_path.unlink()
             raise HTTPException(
                 status_code=409,
                 detail=(
                     "One or more selected interns were added to another "
-                    "security letter while this document was being generated. "
+                    "security letter while this package was being generated. "
                     "Refresh the list and try again."
                 ),
             )
 
         db.commit()
     except HTTPException:
+        shutil.rmtree(package_dir, ignore_errors=True)
         raise
     except ValueError as exc:
         db.rollback()
-        if pdf_path and pdf_path.is_file():
-            pdf_path.unlink()
+        shutil.rmtree(package_dir, ignore_errors=True)
         raise HTTPException(status_code=400, detail=str(exc))
     except RuntimeError as exc:
         db.rollback()
-        if pdf_path and pdf_path.is_file():
-            pdf_path.unlink()
+        shutil.rmtree(package_dir, ignore_errors=True)
         raise HTTPException(status_code=500, detail=str(exc))
     except Exception:
         db.rollback()
-        if pdf_path and pdf_path.is_file():
-            pdf_path.unlink()
+        shutil.rmtree(package_dir, ignore_errors=True)
         raise
 
     return FileResponse(
-        str(pdf_path),
-        media_type="application/pdf",
-        filename=pdf_path.name,
+        str(zip_path),
+        media_type="application/zip",
+        filename=zip_path.name,
+        background=BackgroundTask(
+            shutil.rmtree,
+            package_dir,
+            ignore_errors=True,
+        ),
     )
