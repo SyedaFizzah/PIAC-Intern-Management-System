@@ -5,7 +5,6 @@ import shutil
 import tempfile
 from datetime import date, datetime, timezone
 from pathlib import Path
-from zipfile import ZIP_DEFLATED, ZipFile
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
@@ -19,10 +18,14 @@ from app.models.department import Department
 from app.models.intern import Intern
 from app.schemas.document_bulk import SecurityLetterGenerationRequest
 from app.services.documents import generate_security_letter
-from app.services.documents.bulk import load_bulk_interns, missing_assignments
+from app.services.documents.bulk import load_bulk_interns
 from app.services.documents.signatory import resolve_signatory
 
 router = APIRouter(prefix="/security", tags=["Security Letters"])
+
+DOCX_MEDIA_TYPE = (
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+)
 
 
 def _safe_filename_part(value: str) -> str:
@@ -90,26 +93,15 @@ def create_security_letter(
             ),
         )
 
-    incomplete = []
-    for intern in interns:
-        missing = missing_assignments(intern)
-        if missing:
-            incomplete.append(f"{intern.unique_id} ({', '.join(missing)})")
-    if incomplete:
-        raise HTTPException(
-            status_code=400,
-            detail=(
-                "Manager, Supervisor and Mentor must be assigned before "
-                "security-letter generation. Incomplete: "
-                + "; ".join(incomplete)
-            ),
-        )
+    # Security letters are department-specific, but intern assignment roles are
+    # intentionally not prerequisites. Manager/Supervisor/Mentor are required
+    # only for Offer Letters and Certificates.
 
     start_date = min(intern.start_date for intern in interns)
     end_date = max(intern.valid_until for intern in interns)
 
-    package_dir = Path(tempfile.mkdtemp(prefix="piac-security-letter-"))
-    zip_path: Path | None = None
+    output_dir = Path(tempfile.mkdtemp(prefix="piac-security-letter-"))
+    docx_path: Path | None = None
 
     try:
         signatory = resolve_signatory(
@@ -121,28 +113,27 @@ def create_security_letter(
         )
 
         mode = "signed" if payload.include_signature else "unsigned"
+        department_label = department.code or department.name
         file_stub = (
-            f"Security_Letter_{_safe_filename_part(department.name)}_"
+            f"Security_Letter_{_safe_filename_part(department_label)}_"
             f"{date.today().isoformat()}_{mode}"
         )
 
-        docx_path, cnic_pdf_path = generate_security_letter(
+        docx_path = generate_security_letter(
             interns=interns,
             department=department.name,
             start_date=start_date,
             end_date=end_date,
             signatory=signatory,
             include_signature=payload.include_signature,
-            output_dir=package_dir,
+            output_dir=output_dir,
             file_stub=file_stub,
         )
 
-        zip_path = package_dir / f"{file_stub}.zip"
-        with ZipFile(zip_path, "w", compression=ZIP_DEFLATED) as archive:
-            archive.write(docx_path, arcname=docx_path.name)
-            archive.write(cnic_pdf_path, arcname=cnic_pdf_path.name)
+        if not docx_path.is_file() or docx_path.stat().st_size == 0:
+            raise RuntimeError("Security Letter generation did not produce a DOCX file.")
 
-        # Only mark interns after BOTH files and the final ZIP exist.
+        # Mark issuance only after the official DOCX exists successfully.
         issued_at = datetime.now(timezone.utc)
         selected_ids = [intern.id for intern in interns]
         updated = (
@@ -163,35 +154,35 @@ def create_security_letter(
                 status_code=409,
                 detail=(
                     "One or more selected interns were added to another "
-                    "security letter while this package was being generated. "
+                    "security letter while this document was being generated. "
                     "Refresh the list and try again."
                 ),
             )
 
         db.commit()
     except HTTPException:
-        shutil.rmtree(package_dir, ignore_errors=True)
+        shutil.rmtree(output_dir, ignore_errors=True)
         raise
     except ValueError as exc:
         db.rollback()
-        shutil.rmtree(package_dir, ignore_errors=True)
+        shutil.rmtree(output_dir, ignore_errors=True)
         raise HTTPException(status_code=400, detail=str(exc))
-    except RuntimeError as exc:
+    except (FileNotFoundError, RuntimeError) as exc:
         db.rollback()
-        shutil.rmtree(package_dir, ignore_errors=True)
+        shutil.rmtree(output_dir, ignore_errors=True)
         raise HTTPException(status_code=500, detail=str(exc))
     except Exception:
         db.rollback()
-        shutil.rmtree(package_dir, ignore_errors=True)
+        shutil.rmtree(output_dir, ignore_errors=True)
         raise
 
     return FileResponse(
-        str(zip_path),
-        media_type="application/zip",
-        filename=zip_path.name,
+        str(docx_path),
+        media_type=DOCX_MEDIA_TYPE,
+        filename=docx_path.name,
         background=BackgroundTask(
             shutil.rmtree,
-            package_dir,
+            output_dir,
             ignore_errors=True,
         ),
     )

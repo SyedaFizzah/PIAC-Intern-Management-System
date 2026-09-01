@@ -1,15 +1,16 @@
-# Application entry: expose FastAPI `app` and include routers
+import os
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-# Import all models so SQLAlchemy string relationships are registered.
-# Database schema creation/upgrades are intentionally handled by Alembic,
-# not Base.metadata.create_all(), to avoid tables appearing before migrations.
-from app.models.admin import Admin
-from app.models.department import Department
-from app.models.department_staff import DepartmentStaff
-from app.models.document_signatory_default import DocumentSignatoryDefault
-from app.models.intern import Intern
+# Import models so SQLAlchemy relationships are registered. Database schema
+# changes are handled only by Alembic; runtime create_all() is intentionally
+# not used because it can interfere with migration state.
+from app.models.admin import Admin  # noqa: F401
+from app.models.department import Department  # noqa: F401
+from app.models.department_staff import DepartmentStaff  # noqa: F401
+from app.models.document_signatory_default import DocumentSignatoryDefault  # noqa: F401
+from app.models.intern import Intern  # noqa: F401
 from app.routers import (
     auth,
     department,
@@ -35,9 +36,37 @@ app.include_router(offer_letter.router)
 app.include_router(security_letter.router)
 app.include_router(uploads.router)
 
+
+def _cors_origins() -> list[str]:
+    origins = {
+        "http://localhost:5173",
+        "http://localhost:5174",
+        "http://127.0.0.1:5173",
+        "http://127.0.0.1:5174",
+    }
+
+    public_frontend = (
+        os.getenv("PUBLIC_FRONTEND_URL")
+        or os.getenv("PIAC_PUBLIC_FRONTEND_URL")
+        or ""
+    ).strip().rstrip("/")
+    if public_frontend:
+        origins.add(public_frontend)
+
+    for raw in os.getenv("CORS_ORIGINS", "").split(","):
+        value = raw.strip().rstrip("/")
+        if value:
+            origins.add(value)
+
+    return sorted(origins)
+
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=_cors_origins(),
+    # Allow whichever localhost port Vite chooses during development while
+    # keeping non-local origins explicit through PUBLIC_FRONTEND_URL/CORS_ORIGINS.
+    allow_origin_regex=r"^http://(localhost|127\.0\.0\.1):\d+$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

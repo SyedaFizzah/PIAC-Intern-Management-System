@@ -35,6 +35,8 @@ const FIELDS = [
   { key: "project_name", label: "Project / assignment" },
   { key: "skills", label: "Skills", kind: "skills" },
   { key: "cnic", label: "CNIC number" },
+  { key: "email", label: "Email", type: "email" },
+  { key: "mobile_number", label: "Mobile number", type: "tel" },
   { key: "start_date", label: "Start date", type: "date" },
   { key: "duration_weeks", label: "Duration (weeks)", type: "number" },
   { key: "end_date", label: "Valid until", type: "date" },
@@ -118,6 +120,8 @@ function toFormValues(data) {
     project_name: data.project_name || "",
     skills: skillsStringToOptions(data.skills),
     cnic: data.cnic || "",
+    email: data.email || "",
+    mobile_number: data.mobile_number || "",
     start_date: data.start_date || "",
     end_date: data.valid_until || "",
     duration_weeks: data.duration_weeks ?? "",
@@ -133,7 +137,7 @@ export default function InternDetails() {
 
   const [intern, setIntern] = useState(null);
   const [form, setForm] = useState(null);
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(Boolean(location.state?.edit));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("loading");
@@ -148,7 +152,7 @@ export default function InternDetails() {
     () =>
       staff.departments.map((department) => ({
         value: department.id,
-        label: `${department.name} (${department.code})`,
+        label: department.code,
       })),
     [staff.departments]
   );
@@ -270,6 +274,13 @@ export default function InternDetails() {
     if (form.cnic.replace(/\D/g, "").length !== 13) {
       return "CNIC must contain exactly 13 digits.";
     }
+    if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+      return "Enter a valid email address.";
+    }
+    const mobileDigits = form.mobile_number.replace(/\D/g, "");
+    if (form.mobile_number.trim() && (mobileDigits.length < 7 || mobileDigits.length > 15)) {
+      return "Enter a valid mobile number.";
+    }
     if (!form.start_date || !form.end_date) return "Start and end dates are required.";
     if (form.end_date <= form.start_date) return "End date must be after the start date.";
     if (!form.duration_weeks || Number(form.duration_weeks) < 1) {
@@ -296,7 +307,10 @@ export default function InternDetails() {
         key === "skills" ? skillsOptionsToString(form.skills) : form[key];
 
       if (String(current ?? "") !== String(original ?? "")) {
-        payload[backendKey(key)] = current === "" && key === "project_name" ? null : current;
+        payload[backendKey(key)] =
+          current === "" && ["project_name", "email", "mobile_number"].includes(key)
+            ? null
+            : current;
       }
     }
 
@@ -448,7 +462,7 @@ export default function InternDetails() {
     {
       title: "Personal information",
       description: "Core identity information for the intern record.",
-      keys: ["name", "father_name", "gender", "cnic"],
+      keys: ["name", "father_name", "gender", "cnic", "email", "mobile_number"],
     },
     {
       title: "Academic profile",
@@ -473,11 +487,14 @@ export default function InternDetails() {
 
   function displayValue(key, kind) {
     if (kind === "skills") {
-      if (form.skills.length === 0) return <span className="text-slate-400">Not specified</span>;
+      const savedSkills = skillsStringToOptions(intern.skills);
+      if (savedSkills.length === 0) {
+        return <span className="text-slate-400">Not specified</span>;
+      }
 
       return (
         <div className="flex flex-wrap gap-1.5">
-          {form.skills.map((skill) => (
+          {savedSkills.map((skill) => (
             <span
               key={skill.value}
               className="border border-[#d9e7dc] bg-[#f4f8f5] px-2 py-1 text-xs font-medium text-pia-green"
@@ -490,7 +507,7 @@ export default function InternDetails() {
     }
 
     if (kind === "department") {
-      return intern.department_name || <span className="text-slate-400">Not assigned</span>;
+      return intern.department_code || <span className="text-slate-400">Not assigned</span>;
     }
 
     if (kind === "staff") {
@@ -626,7 +643,13 @@ export default function InternDetails() {
               ? 1
               : undefined
         }
-        maxLength={key === "project_name" ? 255 : undefined}
+        maxLength={
+          key === "project_name" || key === "email"
+            ? 255
+            : key === "mobile_number"
+              ? 30
+              : undefined
+        }
         className={INPUT_CLASS}
       />
     );
@@ -700,7 +723,7 @@ export default function InternDetails() {
                   <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-xs text-white/70">
                     <span>
                       <strong className="font-semibold text-white">Department:</strong>{" "}
-                      {intern.department_name || "Not assigned"}
+                      {intern.department_code || "Not assigned"}
                     </span>
                     <span>
                       <strong className="font-semibold text-white">University:</strong>{" "}
@@ -856,7 +879,7 @@ export default function InternDetails() {
             <div>
               <h2 className="text-sm font-semibold text-pia-ink">Supporting documents</h2>
               <p className="mt-1 text-xs leading-5 text-slate-400">
-                Stored onboarding documents for this intern.
+                Stored onboarding documents for this intern. CNIC is maintained as one PDF containing both sides.
               </p>
             </div>
             <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">

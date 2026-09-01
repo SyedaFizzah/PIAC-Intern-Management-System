@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ChevronLeft, ChevronRight, Users } from "lucide-react";
 import { API_BASE_URL } from "../../api/client";
 import { getAvatarColor, getInitials, getInternStatus } from "../../utils/intern";
+import { getUniversityCode } from "../../utils/universityCode";
+import InternRowActions from "./InternRowActions";
 
 const STATUS_STYLES = {
   active: "border-emerald-200 bg-emerald-50 text-emerald-700",
@@ -13,12 +14,13 @@ const STATUS_STYLES = {
 
 function StatusBadge({ validUntil }) {
   const { label, tone } = getInternStatus(validUntil);
+  const displayLabel = tone === "active" ? "Ongoing" : label;
+
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-semibold ${STATUS_STYLES[tone]}`}
+      className={`inline-flex rounded-md border px-2 py-1 text-[11px] font-semibold ${STATUS_STYLES[tone]}`}
     >
-      <span className="h-1.5 w-1.5 rounded-full bg-current" />
-      {label}
+      {displayLabel}
     </span>
   );
 }
@@ -48,6 +50,8 @@ function Avatar({ intern }) {
   );
 }
 
+const CELL = "whitespace-normal break-words px-3 py-3.5 align-top text-slate-600";
+
 export default function InternTable({
   loading,
   totalCount,
@@ -57,6 +61,7 @@ export default function InternTable({
   page,
   pages,
   onPageChange,
+  onInternDeleted,
 }) {
   if (loading) {
     return (
@@ -69,14 +74,11 @@ export default function InternTable({
 
   if (totalCount === 0 && !hasFilters) {
     return (
-      <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-[#dfe4df] bg-white py-20 text-center">
-        <Users size={22} className="text-pia-green" />
-        <div>
-          <p className="font-semibold text-pia-ink">No interns yet</p>
-          <p className="mt-1 text-sm text-slate-400">
-            Add your first intern from the navigation above.
-          </p>
-        </div>
+      <div className="rounded-xl border border-[#dfe4df] bg-white py-20 text-center">
+        <p className="font-semibold text-pia-ink">No interns yet</p>
+        <p className="mt-1 text-sm text-slate-400">
+          Add your first intern from the navigation above.
+        </p>
       </div>
     );
   }
@@ -92,17 +94,22 @@ export default function InternTable({
   }
 
   return (
-    <div className="overflow-hidden rounded-xl border border-[#dfe4df] bg-white">
-      <div className="scrollbar-thin overflow-x-auto">
-        <table className="w-full min-w-[820px] text-sm">
+    <div className="rounded-xl border border-[#dfe4df] bg-white">
+      <div className="scrollbar-thin overflow-x-auto rounded-t-xl">
+        <table className="w-full min-w-[1320px] table-fixed text-sm">
           <thead>
-            <tr className="border-b border-[#e7ebe7] bg-[#fafbfa] text-left text-[10px] font-semibold uppercase tracking-[0.13em] text-slate-400">
-              <th className="px-5 py-3.5">Intern</th>
-              <th className="px-4 py-3.5">Department</th>
-              <th className="px-4 py-3.5">University</th>
-              <th className="px-4 py-3.5">Start date</th>
-              <th className="px-4 py-3.5">Valid until</th>
-              <th className="px-4 py-3.5">Status</th>
+            <tr className="border-b border-[#e7ebe7] bg-[#fafbfa] text-left text-[10px] font-semibold uppercase tracking-[0.11em] text-slate-400">
+              <th className="w-[170px] px-4 py-3.5">Intern</th>
+              <th className="w-[112px] px-3 py-3.5">Intern ID</th>
+              <th className="w-[138px] px-3 py-3.5">CNIC</th>
+              <th className="w-[88px] px-3 py-3.5">Department</th>
+              <th className="w-[105px] px-3 py-3.5">University</th>
+              <th className="w-[190px] px-3 py-3.5">Email</th>
+              <th className="w-[125px] px-3 py-3.5">Mobile</th>
+              <th className="w-[105px] px-3 py-3.5">Start date</th>
+              <th className="w-[105px] px-3 py-3.5">Valid until</th>
+              <th className="w-[100px] px-3 py-3.5">Status</th>
+              <th className="w-[48px] px-2 py-3.5" aria-label="Actions" />
             </tr>
           </thead>
 
@@ -112,36 +119,38 @@ export default function InternTable({
                 key={intern.id}
                 className="group transition-colors hover:bg-[#f7f9f7]"
               >
-                <td className="px-5 py-3.5">
+                <td className="whitespace-normal break-words px-4 py-3.5 align-top">
                   <Link
                     to={`/interns/${intern.id}`}
-                    className="flex items-center gap-3"
+                    className="flex min-w-0 items-start gap-3"
                   >
                     <Avatar intern={intern} />
-                    <span>
-                      <span className="block font-semibold text-pia-ink transition group-hover:text-pia-green">
-                        {intern.name}
-                      </span>
-                      <span className="block font-mono text-[10px] text-slate-400">
-                        {intern.unique_id}
-                      </span>
+                    <span className="min-w-0 break-words font-semibold leading-5 text-pia-ink transition group-hover:text-pia-green">
+                      {intern.name}
                     </span>
                   </Link>
                 </td>
-                <td className="px-4 py-3.5 text-slate-600">
-                  {intern.department_name || "-"}
+                <td className={`${CELL} font-mono text-xs text-pia-ink`}>
+                  {intern.unique_id || "-"}
                 </td>
-                <td className="max-w-[220px] truncate px-4 py-3.5 text-slate-600">
-                  {intern.university || "-"}
+                <td className={`${CELL} font-mono text-xs`}>
+                  {intern.cnic || "-"}
                 </td>
-                <td className="px-4 py-3.5 text-slate-600">
-                  {intern.start_date || "-"}
+                <td className={`${CELL} font-semibold text-pia-ink`}>
+                  {intern.department_code || "-"}
                 </td>
-                <td className="px-4 py-3.5 text-slate-600">
-                  {intern.valid_until || "-"}
+                <td className={`${CELL} font-semibold`} title={intern.university || ""}>
+                  {getUniversityCode(intern.university)}
                 </td>
-                <td className="px-4 py-3.5">
+                <td className={CELL}>{intern.email || "-"}</td>
+                <td className={CELL}>{intern.mobile_number || "-"}</td>
+                <td className={CELL}>{intern.start_date || "-"}</td>
+                <td className={CELL}>{intern.valid_until || "-"}</td>
+                <td className={CELL}>
                   <StatusBadge validUntil={intern.valid_until} />
+                </td>
+                <td className="px-2 py-3 align-top">
+                  <InternRowActions intern={intern} onDeleted={onInternDeleted} />
                 </td>
               </tr>
             ))}
@@ -161,19 +170,17 @@ export default function InternTable({
               type="button"
               onClick={() => onPageChange(page - 1)}
               disabled={page <= 1}
-              className="inline-flex h-9 items-center gap-1 rounded-md border border-[#dfe4df] px-3 text-xs font-semibold text-slate-600 transition hover:border-pia-green/40 hover:text-pia-green disabled:cursor-not-allowed disabled:opacity-40"
+              className="h-9 rounded-md border border-[#dfe4df] px-3 text-xs font-semibold text-slate-600 transition hover:border-pia-green/40 hover:text-pia-green disabled:cursor-not-allowed disabled:opacity-40"
             >
-              <ChevronLeft size={14} />
               Previous
             </button>
             <button
               type="button"
               onClick={() => onPageChange(page + 1)}
               disabled={page >= pages}
-              className="inline-flex h-9 items-center gap-1 rounded-md border border-[#dfe4df] px-3 text-xs font-semibold text-slate-600 transition hover:border-pia-green/40 hover:text-pia-green disabled:cursor-not-allowed disabled:opacity-40"
+              className="h-9 rounded-md border border-[#dfe4df] px-3 text-xs font-semibold text-slate-600 transition hover:border-pia-green/40 hover:text-pia-green disabled:cursor-not-allowed disabled:opacity-40"
             >
               Next
-              <ChevronRight size={14} />
             </button>
           </div>
         </div>

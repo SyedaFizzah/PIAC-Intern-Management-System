@@ -24,6 +24,8 @@ class Intern(Base):
     father_name = Column(String(100), nullable=False)
     gender = Column(String(30), nullable=False)
     cnic = Column(String(15), nullable=False, unique=True)
+    email = Column(String(255), nullable=True)
+    mobile_number = Column(String(30), nullable=True)
 
     # Education
     university = Column(String(200), nullable=False)

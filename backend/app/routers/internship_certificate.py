@@ -12,6 +12,7 @@ from app.services.documents import generate_internship_certificate
 from app.services.documents.bulk import (
     build_document_zip,
     load_bulk_interns,
+    missing_assignments,
     remove_generated_zip,
     resolve_bulk_signatories,
 )
@@ -83,6 +84,16 @@ def create_internship_certificate(
     intern = db.query(Intern).filter(Intern.id == intern_id).first()
     if not intern:
         raise HTTPException(status_code=404, detail="Intern not found.")
+
+    missing = missing_assignments(intern)
+    if missing:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Manager, Supervisor and Mentor must be assigned before "
+                "generating this document. Missing: " + ", ".join(missing)
+            ),
+        )
 
     try:
         signatory = resolve_signatory(

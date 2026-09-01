@@ -35,6 +35,7 @@ export default function Dashboard() {
     pages,
     loading,
     error,
+    reload,
   } = useDashboardInterns({
     ...filters,
     search: debouncedSearch,
@@ -58,6 +59,14 @@ export default function Dashboard() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  async function handleInternDeleted() {
+    if (interns.length === 1 && page > 1) {
+      setPage((current) => current - 1);
+      return;
+    }
+    await reload();
+  }
+
   return (
     <div className="dashboard-shell min-h-screen text-pia-ink">
       <Topbar onLogout={logout} />
@@ -73,7 +82,7 @@ export default function Dashboard() {
                 Intern Management
               </h1>
               <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
-                Manage and track the interns in the system.
+                Search, filter and review PIAC intern records from one focused workspace.
               </p>
             </div>
             <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
@@ -109,6 +118,7 @@ export default function Dashboard() {
             page={page}
             pages={pages}
             onPageChange={changePage}
+            onInternDeleted={handleInternDeleted}
           />
         </section>
       </main>

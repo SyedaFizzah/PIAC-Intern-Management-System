@@ -48,13 +48,15 @@ def get_dashboard_interns(
                 Intern.name.ilike(contains),
                 Intern.unique_id.ilike(contains),
                 Intern.cnic.ilike(contains),
+                Intern.email.ilike(contains),
+                Intern.mobile_number.ilike(contains),
             )
         )
 
     department_term = (department or "").strip()
     if department_term:
         query = query.join(Department, Intern.department_id == Department.id).filter(
-            func.lower(Department.name) == department_term.lower()
+            func.lower(Department.code) == department_term.lower()
         )
 
     gender_term = (gender or "").strip()
@@ -111,10 +113,10 @@ def get_dashboard_filter_options(db: Session) -> dict[str, list[str]]:
     departments = [
         row[0]
         for row in (
-            db.query(Department.name)
+            db.query(Department.code)
             .join(Intern, Intern.department_id == Department.id)
             .distinct()
-            .order_by(Department.name.asc())
+            .order_by(Department.code.asc())
             .all()
         )
         if row[0]

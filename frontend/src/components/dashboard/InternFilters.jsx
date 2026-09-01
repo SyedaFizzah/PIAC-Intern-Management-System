@@ -1,11 +1,11 @@
-import { ChevronDown, RotateCcw, Search } from "lucide-react";
 import {
   EMPTY_FILTERS,
   hasActiveDashboardFilters,
 } from "../../utils/filters";
+import { getUniversityCode } from "../../utils/universityCode";
 
 const SELECT =
-  "h-10 w-full appearance-none rounded-lg border border-[#dfe4df] bg-white pl-3 pr-9 text-sm text-pia-ink " +
+  "h-10 w-full rounded-lg border border-[#dfe4df] bg-white px-3 text-sm text-pia-ink " +
   "outline-none transition focus:border-pia-green/50 focus:ring-2 focus:ring-pia-green/10 cursor-pointer";
 
 const SORT_OPTIONS = [
@@ -42,20 +42,14 @@ export default function InternFilters({
 
   return (
     <div className="mb-4 rounded-xl border border-[#dfe4df] bg-white p-4">
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(260px,1.5fr)_minmax(155px,0.8fr)_minmax(130px,0.65fr)_minmax(190px,1fr)_minmax(170px,0.9fr)_auto]">
-        <div className="relative md:col-span-2 xl:col-span-1">
-          <Search
-            size={16}
-            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-          />
-          <input
-            type="text"
-            value={filters.search}
-            onChange={(event) => set("search", event.target.value)}
-            placeholder="Search name, intern ID or CNIC"
-            className="h-10 w-full rounded-lg border border-[#dfe4df] bg-white pl-9 pr-3 text-sm text-pia-ink outline-none transition placeholder:text-slate-400 focus:border-pia-green/50 focus:ring-2 focus:ring-pia-green/10"
-          />
-        </div>
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(280px,1.5fr)_minmax(135px,0.7fr)_minmax(130px,0.65fr)_minmax(170px,0.85fr)_minmax(170px,0.9fr)_auto]">
+        <input
+          type="text"
+          value={filters.search}
+          onChange={(event) => set("search", event.target.value)}
+          placeholder="Search name, ID, CNIC, email or mobile"
+          className="h-10 w-full rounded-lg border border-[#dfe4df] bg-white px-3 text-sm text-pia-ink outline-none transition placeholder:text-slate-400 focus:border-pia-green/50 focus:ring-2 focus:ring-pia-green/10 md:col-span-2 xl:col-span-1"
+        />
 
         <SelectField
           value={filters.department}
@@ -76,34 +70,28 @@ export default function InternFilters({
           onChange={(value) => set("university", value)}
           placeholder="All universities"
           options={options.universities}
+          getLabel={getUniversityCode}
         />
 
-        <div className="relative">
-          <select
-            value={filters.sort}
-            onChange={(event) => set("sort", event.target.value)}
-            className={SELECT}
-            aria-label="Sort interns"
-          >
-            {SORT_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-          <ChevronDown
-            size={14}
-            className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
-          />
-        </div>
+        <select
+          value={filters.sort}
+          onChange={(event) => set("sort", event.target.value)}
+          className={SELECT}
+          aria-label="Sort interns"
+        >
+          {SORT_OPTIONS.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
 
         <button
           type="button"
           onClick={reset}
           disabled={!hasActiveDashboardFilters(filters)}
-          className="flex h-10 items-center justify-center gap-1.5 rounded-lg border border-[#dfe4df] px-3 text-sm font-medium text-slate-500 transition hover:border-pia-green/40 hover:text-pia-green disabled:cursor-not-allowed disabled:opacity-40"
+          className="h-10 rounded-lg border border-[#dfe4df] px-3 text-sm font-medium text-slate-500 transition hover:border-pia-green/40 hover:text-pia-green disabled:cursor-not-allowed disabled:opacity-40"
         >
-          <RotateCcw size={14} />
           Reset
         </button>
       </div>
@@ -122,25 +110,19 @@ export default function InternFilters({
   );
 }
 
-function SelectField({ value, onChange, placeholder, options }) {
+function SelectField({ value, onChange, placeholder, options, getLabel }) {
   return (
-    <div className="relative min-w-0">
-      <select
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className={SELECT}
-      >
-        <option value="">{placeholder}</option>
-        {options.map((option) => (
-          <option key={option} value={option}>
-            {option}
-          </option>
-        ))}
-      </select>
-      <ChevronDown
-        size={14}
-        className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
-      />
-    </div>
+    <select
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      className={SELECT}
+    >
+      <option value="">{placeholder}</option>
+      {options.map((option) => (
+        <option key={option} value={option}>
+          {getLabel ? getLabel(option) : option}
+        </option>
+      ))}
+    </select>
   );
 }

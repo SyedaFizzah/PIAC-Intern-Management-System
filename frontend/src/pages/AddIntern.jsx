@@ -2,14 +2,6 @@ import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import Select from "react-select";
 import CreatableSelect from "react-select/creatable";
-import {
-  ArrowLeft,
-  Calendar,
-  FileText,
-  GraduationCap,
-  Image,
-  User,
-} from "lucide-react";
 import client from "../api/client";
 import Topbar from "../components/layout/Topbar";
 import { useDepartmentStaff } from "../hooks/useDepartmentStaff";
@@ -45,16 +37,11 @@ function selectStylesForError(hasError) {
   };
 }
 
-function SectionHeading({ icon: Icon, title, description }) {
+function SectionHeading({ title, description }) {
   return (
-    <div className="mb-5 flex items-start gap-3">
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-[#dbe2dc] bg-[#f7f9f7] text-pia-green">
-        <Icon size={17} />
-      </span>
-      <div>
-        <h2 className="text-sm font-semibold text-pia-ink">{title}</h2>
-        <p className="mt-1 text-xs leading-5 text-slate-400">{description}</p>
-      </div>
+    <div className="mb-5">
+      <h2 className="text-sm font-semibold text-pia-ink">{title}</h2>
+      <p className="mt-1 text-xs leading-5 text-slate-400">{description}</p>
     </div>
   );
 }
@@ -90,15 +77,12 @@ function FilePicker({
     <div>
       <FieldLabel optional={!required}>{label}</FieldLabel>
       <label
-        className={`flex min-h-24 cursor-pointer items-center gap-4 rounded-md border border-dashed bg-[#fafbfa] px-4 py-4 transition hover:bg-[#f6f9f7] ${
+        className={`flex min-h-24 cursor-pointer items-center rounded-md border border-dashed bg-[#fafbfa] px-4 py-4 transition hover:bg-[#f6f9f7] ${
           error
             ? "border-red-300 hover:border-red-400"
             : "border-[#cbd5cc] hover:border-pia-green/50"
         }`}
       >
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-[#eaf2ec] text-pia-green">
-          <FileText size={18} />
-        </span>
         <span className="min-w-0">
           <span className="block truncate text-sm font-semibold text-pia-ink">
             {file ? file.name : `Choose ${label.toLowerCase()}`}
@@ -164,6 +148,8 @@ export default function AddIntern() {
   const [discipline, setDiscipline] = useState("");
   const [gender, setGender] = useState("");
   const [cnic, setCnic] = useState("");
+  const [email, setEmail] = useState("");
+  const [mobileNumber, setMobileNumber] = useState("");
   const [departmentId, setDepartmentId] = useState(null);
   const [managerId, setManagerId] = useState(null);
   const [supervisorId, setSupervisorId] = useState(null);
@@ -211,7 +197,7 @@ export default function AddIntern() {
     () =>
       staff.departments.map((department) => ({
         value: department.id,
-        label: `${department.name} (${department.code})`,
+        label: department.code,
       })),
     [staff.departments]
   );
@@ -263,6 +249,13 @@ export default function AddIntern() {
     if (!fatherName.trim()) errors.fatherName = "Father's name is required.";
     if (!gender) errors.gender = "Please select a gender.";
     if (cnicDigits.length !== 13) errors.cnic = "CNIC must contain exactly 13 digits.";
+    if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      errors.email = "Enter a valid email address.";
+    }
+    const mobileDigits = mobileNumber.replace(/\D/g, "");
+    if (mobileNumber.trim() && (mobileDigits.length < 7 || mobileDigits.length > 15)) {
+      errors.mobileNumber = "Enter a valid mobile number.";
+    }
     if (!university.trim()) errors.university = "Please select or enter a university.";
     if (!discipline.trim()) errors.discipline = "Please select or enter a discipline.";
     if (!departmentId) errors.departmentId = "Please select a department.";
@@ -338,6 +331,8 @@ export default function AddIntern() {
         father_name: fatherName.trim(),
         gender,
         cnic,
+        email: email.trim() || null,
+        mobile_number: mobileNumber.trim() || null,
         university: university.trim(),
         discipline: discipline.trim(),
         department_id: departmentId,
@@ -403,9 +398,8 @@ export default function AddIntern() {
       <main className="mx-auto max-w-[1180px] px-4 pb-12 pt-8 sm:px-6 lg:px-8">
         <Link
           to="/"
-          className="inline-flex items-center gap-2 text-sm font-medium text-slate-500 transition hover:text-pia-green"
+          className="inline-flex items-center text-sm font-medium text-slate-500 transition hover:text-pia-green"
         >
-          <ArrowLeft size={16} />
           Back to dashboard
         </Link>
 
@@ -417,10 +411,10 @@ export default function AddIntern() {
             Add intern
           </h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
-            Fill in the details for the new intern. 
+            Fill in the details for the new intern.
           </p>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
-            Required fields are marked with an asterisk (*). 
+            Required fields are marked with an asterisk (*).
           </p>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
             You can add optional files later from the intern profile.
@@ -440,7 +434,6 @@ export default function AddIntern() {
 
           <section className="border-b border-[#e7ebe7] p-6 sm:p-7">
             <SectionHeading
-              icon={User}
               title="Personal information"
               description="Identity details used across intern records and official documents."
             />
@@ -522,12 +515,44 @@ export default function AddIntern() {
                 />
                 <FieldError message={fieldErrors.cnic} />
               </div>
+
+              <div>
+                <FieldLabel optional>Email</FieldLabel>
+                <input
+                  type="email"
+                  className={inputClass(fieldErrors.email)}
+                  value={email}
+                  onChange={(event) => {
+                    setEmail(event.target.value);
+                    clearFieldError("email");
+                  }}
+                  placeholder="name@example.com"
+                  maxLength={255}
+                />
+                <FieldError message={fieldErrors.email} />
+              </div>
+
+              <div>
+                <FieldLabel optional>Mobile number</FieldLabel>
+                <input
+                  type="tel"
+                  inputMode="tel"
+                  className={inputClass(fieldErrors.mobileNumber)}
+                  value={mobileNumber}
+                  onChange={(event) => {
+                    setMobileNumber(event.target.value.slice(0, 30));
+                    clearFieldError("mobileNumber");
+                  }}
+                  placeholder="e.g. 0300-1234567"
+                  maxLength={30}
+                />
+                <FieldError message={fieldErrors.mobileNumber} />
+              </div>
             </div>
           </section>
 
           <section className="border-b border-[#e7ebe7] p-6 sm:p-7">
             <SectionHeading
-              icon={GraduationCap}
               title="Education and placement"
               description="Provide details about the intern's education and placement information."
             />
@@ -635,7 +660,6 @@ export default function AddIntern() {
 
           <section className="border-b border-[#e7ebe7] p-6 sm:p-7">
             <SectionHeading
-              icon={Calendar}
               title="Internship details"
               description="Set the internship period, project or assignment and relevant working skills."
             />
@@ -701,7 +725,6 @@ export default function AddIntern() {
 
           <section className="p-6 sm:p-7">
             <SectionHeading
-              icon={Image}
               title="Files and supporting documents"
               description="Provide the required files and supporting documents"
             />
@@ -710,15 +733,12 @@ export default function AddIntern() {
               <div>
                 <FieldLabel>Profile photograph</FieldLabel>
                 <label
-                  className={`flex min-h-24 cursor-pointer items-center gap-4 rounded-md border border-dashed bg-[#fafbfa] px-4 py-4 transition hover:bg-[#f6f9f7] ${
+                  className={`flex min-h-24 cursor-pointer items-center rounded-md border border-dashed bg-[#fafbfa] px-4 py-4 transition hover:bg-[#f6f9f7] ${
                     fieldErrors.photo
                       ? "border-red-300 hover:border-red-400"
                       : "border-[#cbd5cc] hover:border-pia-green/50"
                   }`}
                 >
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-[#eaf2ec] text-pia-green">
-                    <Image size={18} />
-                  </span>
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-semibold text-pia-ink">
                       {photo ? photo.name : "Choose profile photograph"}

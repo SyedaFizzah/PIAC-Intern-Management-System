@@ -23,7 +23,7 @@ config = context.config
 
 # Override the ini file's DB URL with the real one from .env
 db_url = os.getenv("DATABASE_URL")
-config.set_main_option("sqlalchemy.url", db_url)
+config.set_main_option("sqlalchemy.url", db_url.replace("%", "%%"))
 
 target_metadata = Base.metadata
 

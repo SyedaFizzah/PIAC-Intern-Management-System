@@ -1,9 +1,11 @@
+from datetime import date
 from math import ceil
 from pathlib import Path
 from typing import List, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse
+from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
 from app.crud.department_staff import get_default_supervisor
@@ -25,6 +27,7 @@ from app.schemas.intern import (
     InternFormOptions,
     InternResponse,
     InternUpdate,
+    InternVerificationResponse,
 )
 from app.services.interns.unique_id import generate_unique_id_with_retry
 
@@ -125,6 +128,8 @@ def create_intern(
         father_name=payload.father_name,
         cnic=payload.cnic,
         gender=payload.gender,
+        email=payload.email,
+        mobile_number=payload.mobile_number,
         university=payload.university,
         discipline=payload.discipline,
         department_id=payload.department_id,
@@ -215,6 +220,20 @@ def document_candidates(
         .all()
     )
 
+    # Fetch active staff counts once so the frontend can give contextual
+    # remediation (configure department staff vs. assign existing staff)
+    # without making one request per intern. SQL Server expects equality for
+    # BIT columns rather than ``IS 1``.
+    active_staff_counts = dict(
+        db.query(
+            DepartmentStaff.department_id,
+            func.count(DepartmentStaff.id),
+        )
+        .filter(DepartmentStaff.active == True)  # noqa: E712
+        .group_by(DepartmentStaff.department_id)
+        .all()
+    )
+
     items = []
     for intern in interns:
         missing_assignments = []
@@ -246,6 +265,9 @@ def document_candidates(
                 "mentor_id": intern.mentor_id,
                 "assignment_complete": not missing_assignments,
                 "missing_assignments": missing_assignments,
+                "active_department_staff_count": int(
+                    active_staff_counts.get(intern.department_id, 0)
+                ),
                 "has_photo": bool(
                     photo_path and photo_path.exists() and photo_path.is_file()
                 ),
@@ -261,6 +283,42 @@ def document_candidates(
         )
 
     return items
+
+
+def _public_verification_status(intern: Intern) -> str:
+    today = date.today()
+    if intern.start_date and intern.start_date > today:
+        return "Upcoming"
+    if intern.valid_until and intern.valid_until < today:
+        return "Completed"
+    return "Ongoing"
+
+
+@router.get("/verify/{unique_id}", response_model=InternVerificationResponse)
+def verify_intern(unique_id: str, db: Session = Depends(get_db)):
+    """Return only the non-sensitive fields shown after scanning an ID-card QR."""
+    intern = (
+        db.query(Intern)
+        .options(joinedload(Intern.department))
+        .filter(Intern.unique_id == unique_id)
+        .first()
+    )
+    if not intern:
+        raise HTTPException(status_code=404, detail="Intern verification record not found.")
+
+    return {
+        "unique_id": intern.unique_id,
+        "name": intern.name,
+        "department_name": intern.department.name if intern.department else "",
+        "department_code": intern.department.code if intern.department else "",
+        "university": intern.university,
+        "gender": intern.gender,
+        "skills": intern.skills,
+        "project_name": intern.project_name,
+        "start_date": intern.start_date,
+        "valid_until": intern.valid_until,
+        "status": _public_verification_status(intern),
+    }
 
 
 @router.get("/{intern_id}", response_model=InternResponse)

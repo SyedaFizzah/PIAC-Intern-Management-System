@@ -9,6 +9,8 @@ class InternBase(BaseModel):
     father_name: str
     gender: str
     cnic: str
+    email: Optional[str] = None
+    mobile_number: Optional[str] = None
 
     university: str
     discipline: str
@@ -35,6 +37,8 @@ class InternUpdate(BaseModel):
     father_name: Optional[str] = None
     gender: Optional[str] = None
     cnic: Optional[str] = None
+    email: Optional[str] = None
+    mobile_number: Optional[str] = None
 
     university: Optional[str] = None
     discipline: Optional[str] = None
@@ -77,17 +81,21 @@ class InternResponse(InternBase):
 
 
 class InternDashboardItem(BaseModel):
-    """Small dashboard payload. CNIC is intentionally not returned to the browser."""
+    """Compact dashboard payload with the fields shown in the intern register."""
 
     id: int
     unique_id: str
     name: str
+    cnic: str
+    email: Optional[str] = None
+    mobile_number: Optional[str] = None
     university: str
     department_name: str
     department_code: str
     start_date: date
     valid_until: date
     photo_path: Optional[str] = None
+    created_at: datetime
 
     class Config:
         from_attributes = True
@@ -114,10 +122,17 @@ class InternFormOptions(BaseModel):
 
 
 class InternVerificationResponse(BaseModel):
+    """Public, non-sensitive intern verification payload used by QR scans."""
+
     unique_id: str
     name: str
     department_name: str
     department_code: str
+    university: str
+    gender: str
+    skills: Optional[str] = None
+    project_name: Optional[str] = None
+    start_date: date
     valid_until: date
     status: str
 

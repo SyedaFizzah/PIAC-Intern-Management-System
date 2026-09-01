@@ -13,7 +13,6 @@ from docx.shared import Mm, Pt
 
 from app.models.department_staff import DepartmentStaff
 from app.services.documents.base import SECURITY_LETTER_DIR
-from app.services.documents.cnic_bundle import build_cnic_bundle_pdf
 from app.services.documents.signatory import insert_signature_in_docx
 
 MAX_CANDIDATES = 15
@@ -176,7 +175,7 @@ def _build_security_letter_docx(
     _add_body_paragraph(
         document,
         "These students will be undertaking an internship under the supervision "
-        f"of the {signatory.designation} in the {department} from "
+        f"of their assigned supervisors in the {department} from "
         f"{start_date.strftime('%B %d, %Y')} to "
         f"{end_date.strftime('%B %d, %Y')}. Their presence is authorized for "
         "the purpose of gaining practical experience within our organization.",
@@ -218,8 +217,13 @@ def generate_security_letter(
     include_signature: bool = False,
     output_dir: str | Path | None = None,
     file_stub: str | None = None,
-) -> tuple[Path, Path]:
-    """Generate the Security Letter DOCX and a separate CNIC-image PDF."""
+) -> Path:
+    """Generate the official Security Letter DOCX.
+
+    A scanned CNIC attachment is intentionally not required. The official
+    letter still lists each intern's CNIC number, which is part of the intern
+    record, but no CNIC PDF bundle is built or downloaded.
+    """
     department = (department or "").strip()
     output_dir = Path(output_dir) if output_dir is not None else SECURITY_LETTER_DIR
 
@@ -259,13 +263,8 @@ def generate_security_letter(
     )
 
     docx_path = output_dir / f"{file_stub}.docx"
-    cnic_pdf_path = output_dir / f"{file_stub}_CNICs.pdf"
 
     try:
-        # Build the attachment bundle first. A missing/corrupt CNIC prevents
-        # issuance before the official letter is considered successful.
-        build_cnic_bundle_pdf(interns, cnic_pdf_path)
-
         _build_security_letter_docx(
             interns=interns,
             department=department,
@@ -283,7 +282,6 @@ def generate_security_letter(
             )
     except Exception:
         docx_path.unlink(missing_ok=True)
-        cnic_pdf_path.unlink(missing_ok=True)
         raise
 
-    return docx_path, cnic_pdf_path
+    return docx_path

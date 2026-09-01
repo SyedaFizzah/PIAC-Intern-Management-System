@@ -27,13 +27,13 @@ export default function BulkDocumentGenerationModal({
       if (!map.has(intern.department_id)) {
         map.set(intern.department_id, {
           id: Number(intern.department_id),
-          name: intern.department_name || "Department",
+          code: intern.department_code || "Department",
         });
       }
     });
 
     return Array.from(map.values()).sort((a, b) =>
-      a.name.localeCompare(b.name)
+      a.code.localeCompare(b.code)
     );
   }, [selectedInterns]);
 
@@ -249,7 +249,7 @@ export default function BulkDocumentGenerationModal({
                   >
                     <div>
                       <p className="text-sm font-semibold text-pia-ink">
-                        {department.name}
+                        {department.code}
                       </p>
                       <p className="mt-0.5 text-[11px] text-slate-400">
                         {

@@ -62,8 +62,19 @@ function getErrorMessage(error, fallback) {
     : error.message || fallback;
 }
 
-function assignmentText(intern) {
-  if (intern.assignment_complete) return "Complete";
+function assignmentComplete(type, intern) {
+  return type === "security"
+    ? Boolean(intern.supervisor_id)
+    : Boolean(intern.assignment_complete);
+}
+
+function assignmentText(type, intern) {
+  if (assignmentComplete(type, intern)) {
+    return type === "security" ? "Supervisor assigned" : "Complete";
+  }
+
+  if (type === "security") return "Missing Supervisor";
+
   const missing = intern.missing_assignments || [];
   return missing.length ? `Missing ${missing.join(", ")}` : "Incomplete";
 }
@@ -118,13 +129,13 @@ export default function DocumentWorkspace({ type }) {
       if (!map.has(intern.department_id)) {
         map.set(intern.department_id, {
           id: Number(intern.department_id),
-          name: intern.department_name || "Department",
+          code: intern.department_code || "Department",
         });
       }
     });
 
     return Array.from(map.values()).sort((a, b) =>
-      a.name.localeCompare(b.name)
+      a.code.localeCompare(b.code)
     );
   }, [candidates]);
 
@@ -141,14 +152,14 @@ export default function DocumentWorkspace({ type }) {
 
       if (
         assignmentFilter === "complete" &&
-        !intern.assignment_complete
+        !assignmentComplete(type, intern)
       ) {
         return false;
       }
 
       if (
         assignmentFilter === "incomplete" &&
-        intern.assignment_complete
+        assignmentComplete(type, intern)
       ) {
         return false;
       }
@@ -158,6 +169,7 @@ export default function DocumentWorkspace({ type }) {
       return [
         intern.name,
         intern.unique_id,
+        intern.department_code,
         intern.department_name,
         intern.university,
       ]
@@ -171,6 +183,7 @@ export default function DocumentWorkspace({ type }) {
     search,
     departmentFilter,
     assignmentFilter,
+    type,
   ]);
 
   const selectedInterns = useMemo(
@@ -184,8 +197,8 @@ export default function DocumentWorkspace({ type }) {
       return "Already included in a security letter";
     }
 
-    if (!intern.assignment_complete) {
-      return assignmentText(intern);
+    if (!assignmentComplete(type, intern)) {
+      return assignmentText(type, intern);
     }
 
     if (type === "idCard" && !intern.has_photo) {
@@ -341,10 +354,10 @@ export default function DocumentWorkspace({ type }) {
         departmentId: department.id,
         subjectName: `${selectedInterns.length} intern${
           selectedInterns.length === 1 ? "" : "s"
-        } — ${department.name}`,
+        } — ${department.code}`,
         intern: null,
         securityInternIds: selectedInterns.map((intern) => intern.id),
-        departmentName: department.name,
+        departmentName: department.code,
       });
       return;
     }
@@ -524,7 +537,7 @@ export default function DocumentWorkspace({ type }) {
                   </h2>
                   <p className="mt-1 text-xs leading-5 text-slate-400">
                     {type === "security"
-                      ? "Choose a department first. Interns already issued on a security letter cannot be selected again."
+                      ? "Choose a department first. A Supervisor is the only staff assignment required for Security Letter eligibility; interns already issued cannot be selected again."
                       : mode === "single"
                         ? "Search by intern name or PIAC ID. No full list is shown by default."
                         : "Only interns with Manager, Supervisor and Mentor assigned are eligible for bulk generation."}
@@ -573,7 +586,7 @@ export default function DocumentWorkspace({ type }) {
                 </option>
                 {departments.map((department) => (
                   <option key={department.id} value={department.id}>
-                    {department.name}
+                    {department.code}
                   </option>
                 ))}
               </select>
@@ -642,24 +655,28 @@ export default function DocumentWorkspace({ type }) {
                       </div>
 
                       <p className="text-sm text-slate-500">
-                        {intern.department_name || "-"}
+                        {intern.department_code || "-"}
                       </p>
 
                       <div>
                         <p
                           className={`text-xs font-semibold ${
-                            intern.assignment_complete
+                            assignmentComplete(type, intern)
                               ? "text-emerald-700"
                               : "text-amber-700"
                           }`}
                         >
-                          {intern.assignment_complete
-                            ? "Assignment complete"
-                            : "Assignment incomplete"}
+                          {assignmentComplete(type, intern)
+                            ? type === "security"
+                              ? "Supervisor assigned"
+                              : "Assignment complete"
+                            : type === "security"
+                              ? "Supervisor missing"
+                              : "Assignment incomplete"}
                         </p>
-                        {!intern.assignment_complete && (
+                        {!assignmentComplete(type, intern) && (
                           <p className="mt-1 text-[11px] text-slate-400">
-                            {assignmentText(intern)}
+                            {assignmentText(type, intern)}
                           </p>
                         )}
                       </div>
@@ -738,7 +755,9 @@ export default function DocumentWorkspace({ type }) {
                         <th className="w-12 px-5 py-3.5" />
                         <th className="px-3 py-3.5">Intern</th>
                         <th className="px-3 py-3.5">Department</th>
-                        <th className="px-3 py-3.5">Assignment</th>
+                        <th className="px-3 py-3.5">
+                          {type === "security" ? "Supervisor" : "Assignment"}
+                        </th>
                         <th className="px-5 py-3.5">Eligibility</th>
                       </tr>
                     </thead>
@@ -776,19 +795,21 @@ export default function DocumentWorkspace({ type }) {
                               </p>
                             </td>
                             <td className="px-3 py-3.5 text-slate-500">
-                              {intern.department_name || "-"}
+                              {intern.department_code || "-"}
                             </td>
                             <td className="px-3 py-3.5">
                               <span
                                 className={
-                                  intern.assignment_complete
+                                  assignmentComplete(type, intern)
                                     ? "text-xs font-semibold text-emerald-700"
                                     : "text-xs font-semibold text-amber-700"
                                 }
                               >
-                                {intern.assignment_complete
-                                  ? "Complete"
-                                  : assignmentText(intern)}
+                                {assignmentComplete(type, intern)
+                                  ? type === "security"
+                                    ? "Assigned"
+                                    : "Complete"
+                                  : assignmentText(type, intern)}
                               </span>
                             </td>
                             <td className="px-5 py-3.5">
